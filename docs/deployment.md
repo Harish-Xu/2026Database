@@ -274,6 +274,28 @@ systemctl status learning-space.service
 - **管理员≠学习者**：非桌面模式下管理员账号只看到用户、聚合统计、审计与数据库观测，
   不能进入课程学习页面（`can_learn` 判定）。给老师建 `student` 账号来用学习功能。
 
+- **把测试账号交给学生**：开启登录页的「查看课程测试账号」入口，学生打开 `/demo-accounts` 自助查看，
+  不需要管理员逐个转发密码。
+
+  ```bash
+  cd /path/to/learning-space
+  mkdir -p deploy/accounts
+  # 生成 CSV：username,password,role,display_name（可用批量建号脚本的 --output 结果）
+  cp ~/.team_accounts.csv deploy/accounts/demo-accounts.csv
+  chmod 644 deploy/accounts/demo-accounts.csv   # 容器内 app 用户需要读权限
+  grep -q '^SHOW_DEMO_ACCOUNTS=' .env || echo 'SHOW_DEMO_ACCOUNTS=1' >> .env
+  docker compose -f docker-compose.yml -f deploy/docker-compose.lan.yml up -d
+  ```
+
+  说明：
+
+  - `deploy/docker-compose.lan.yml` 已把 `./deploy/accounts` 只读挂到容器的 `/accounts`；
+    `SHOW_DEMO_ACCOUNTS=0` 时页面返回 404。
+  - **文件必须是 0644**：容器以非 root 的 `app` 用户运行，`600` 会读不到（日志里是 `PermissionError`）。
+    这个文件已在 `.gitignore` 中，不要提交。
+  - 页面只展示 `username` / `password` / `role` / `display_name` 四列；管理员账号不要放进去。
+  - 关闭：删除该文件或把 `SHOW_DEMO_ACCOUNTS` 改回 `0`。
+
 ---
 
 ## 7. 升级流程
