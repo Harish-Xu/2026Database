@@ -192,13 +192,16 @@ def search_accounts(conn, user: dict, group_id: int, query: str) -> list[dict]:
     text = (query or "").strip()[:50]
     if len(text) < 1:
         return []
-    pattern = f"%{text}%"
+    escaped = (
+        text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    )
+    pattern = f"%{escaped}%"
     return conn.execute(
         """
         SELECT u.id, u.username, u.display_name
           FROM app.users u
          WHERE u.is_active
-           AND (u.username ILIKE %s OR u.display_name ILIKE %s)
+           AND (u.username ILIKE %s ESCAPE '\\' OR u.display_name ILIKE %s ESCAPE '\\')
            AND NOT EXISTS (
                SELECT 1 FROM app.group_members gm
                 WHERE gm.group_id = %s AND gm.user_id = u.id

@@ -53,7 +53,7 @@
       <span>AI 学习会话</span>
       <small class="muted">理论答疑与出题练习</small>
     </a>
-    <a class="today-task" href="/tutor?course_id={{ course.id }}">
+    <a class="today-task" href="#knowledge-points">
       <strong>{{ mastery_summary.average if mastery_summary.average is not none else '—' }}</strong>
       <span>平均掌握度</span>
       <small class="muted">{{ mastery_summary.count }} 个知识点已评估</small>
@@ -101,8 +101,7 @@
 <div class="two-col">
   <section class="panel">
     <div class="panel-head">
-      <h2>知识点与掌握度</h2>
-      <a class="link" href="/tutor?course_id={{ course.id }}">进入 AI 学习 →</a>
+      <h2 id="knowledge-points">知识点与掌握度</h2>
     </div>
     {% if knowledge_points %}
       <ul class="mastery-list">
@@ -158,8 +157,8 @@
   <div class="stack">
     <section class="panel">
       <div class="panel-head">
-        <h2>课程标签</h2>
-        <a class="link" href="/tags">管理标签 →</a>
+        <h2>主题标签</h2>
+        <span class="muted">用于整理会话；掌握度只看知识点</span>
       </div>
       {% if tags %}
         <div class="tag-cloud">

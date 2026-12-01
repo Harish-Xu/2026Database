@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
-{% block title %}标签{% endblock %}
-{% block page_title %}标签{% endblock %}
-{% block page_subtitle %}标签属于个人，可用于跨课程标记知识点与主题{% endblock %}
+{% block title %}主题标签{% endblock %}
+{% block page_title %}主题标签{% endblock %}
+{% block page_subtitle %}标签属于个人，用于整理会话；知识点在课程页维护，两者互不影响{% endblock %}
 
 {% block content %}
 <section class="panel">
   <div class="panel-head">
-    <h2>新建标签</h2>
+    <h2>新建主题标签</h2>
     <span class="muted">同名标签在个人范围内唯一</span>
   </div>
   <form method="post" action="/tags" class="tag-create">
