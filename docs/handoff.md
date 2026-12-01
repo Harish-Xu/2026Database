@@ -1,9 +1,9 @@
 # 项目交接：Learning Space（下一个对话先读这里）
 
-> 更新时间：2026-11-25
-> 当前基线：`v0.4.1`（tag `8db9b28`，Windows NSIS / macOS DMG 已发布）
+> 更新时间：2026-12-01
+> 当前基线：`v0.5.0`（tag `37aa17a`，Windows NSIS / macOS DMG 已发布）
 > 远程：`https://github.com/ycl-berserk/2026Database`
-> 工作区：`main` 与 `origin/main` 同步；v0.4.1 修复理论答疑上下文自引用。
+> 工作区：`main` 与 `origin/main` 同步；v0.5.0 重排信息架构、统一 Markdown 渲染、文档改为数据库主线。
 >
 > 给下一个对话的建议顺序：**本文件 → `README.md` 第一节「数据库设计」 → `docs/report.md` → `docs/demo-script.md` → `docs/design.md`**。涉及具体任务时再读对应代码。
 
@@ -130,13 +130,15 @@ tests/unit|integration|e2e/
 - 数据库观测页：大小、缓存命中、连接、`pg_stat_io`、慢查询、白名单 `EXPLAIN JSON`。
 - 备份/恢复、登录限流、会话轮换、生产安全头、GZip、游标分页。
 - Docker Compose 一条命令起全栈；GitHub Actions 在 `pgvector/pgvector:pg16` 上跑测试 + 验收。
-- Windows 桌面个人版已本地构建并安装：内置 PostgreSQL + sidecar + 局域网手机访问；0.4.1 已发布 Windows NSIS 37.5 MiB / macOS DMG 55.9 MiB，修复理论答疑上下文只取已导入对话；0.4.0 补齐 macOS 运行时 `pgcrypto`/OpenSSL；0.3.0 的 Text2SQL 500 已修复（PyInstaller 需显式收集 `sqlglot.dialects`）。macOS DMG 由 CI 构建；0.4.1 在本机 macOS 26.5 验收发现 OpenSSL dylib 签名失效，已修复打包链并本地重打验证，修复尚未发版，详见 `docs/macos_tests/macos-acceptance-2026-12-01.md`。
+- Windows 桌面个人版已本地构建并安装：内置 PostgreSQL + sidecar + 局域网手机访问；0.5.0 已发布 Windows NSIS 38.0 MiB / macOS DMG 58.1 MiB（信息架构重排、Markdown 渲染、文档数据库主线）；0.4.1 修复理论答疑上下文只取已导入对话；0.4.0 补齐 macOS 运行时 `pgcrypto`/OpenSSL；0.3.0 的 Text2SQL 500 已修复（PyInstaller 需显式收集 `sqlglot.dialects`）。macOS DMG 由 CI 构建；0.4.1 在本机 macOS 26.5 验收发现 OpenSSL dylib 签名失效，已修复打包链并在 0.5.0 重新出包，详见 `docs/macos_tests/macos-acceptance-2026-12-01.md`。
 
 ### 4.5 最近两次关键提交
 | 提交 | 内容 |
 | --- | --- |
-| `524b9c1` | 修复理论答疑上下文：只取已导入对话，AI 学习会话不计入 |
-| `8db9b28` | 发布 0.4.1 桌面产物（Windows NSIS / macOS DMG） |
+| `129300e` | 信息架构重排与 Markdown 渲染（5 条主线、会话三态、markdown-it-py） |
+| `dfe63ce` | README 改为数据库主线，报告与需求按数据库重排 |
+| `2a235a6` | 合并协作者的 macOS 26 真机测试改动 |
+| `d9941d6` | 修复 `RunEvent::Reopen` 的 Windows 编译错误 |
 | `ebdd2db` | 验收脚本 Text2SQL 固定 mock 模式 |
 | `a4dd7d5` | 0.4.0 发布：AI 学习、AI 设置、Neo UI、macOS pgcrypto/OpenSSL |
 | `6bf030b` | 过滤感知 ANN、Recall@K/MRR 评测、内容哈希复用、README 答辩重点 |
