@@ -139,6 +139,21 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   border-left-color: var(--seal);
 }
 
+.nav-more { display: flex; flex-direction: column; gap: 2px; }
+.nav-more-summary {
+  display: block;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.nav-more-summary::-webkit-details-marker { display: none; }
+.nav-more-summary::after {
+  content: " +";
+  letter-spacing: 0;
+}
+.nav-more[open] .nav-more-summary::after { content: " −"; }
+.nav-more-summary:hover { color: #d6d9cf; }
+
 .sidebar-footer { border-top: 1px solid rgba(255, 255, 255, .09); padding-top: 10px; display: grid; gap: 8px; }
 .sidebar-footer .btn-ghost {
   color: #e9e5d9;

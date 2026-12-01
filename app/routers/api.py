@@ -18,6 +18,7 @@ from ..auth import (
 from ..config import settings
 from ..db import get_conn
 from ..errors import NotFoundError, ValidationError
+from ..markdown_render import render_markdown
 from ..services import (
     ai_service,
     annotation_service,
@@ -84,7 +85,14 @@ def offline_conversation(
         },
         "counts": data["counts"],
         "tags": data["tags"],
-        "messages": data["messages"],
+        "messages": [
+            {
+                **message,
+                # 离线阅读与在线一致：正文在服务端渲染成安全 HTML。
+                "content_html": str(render_markdown(message.get("content"))),
+            }
+            for message in data["messages"]
+        ],
     }
     return JSONResponse(jsonable_encoder(payload))
 

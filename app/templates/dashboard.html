@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}概览{% endblock %}
+{% block title %}{% if is_admin %}系统概览{% else %}今天{% endif %}{% endblock %}
 {% block page_title %}{% if is_admin %}系统概览{% else %}学习概览{% endif %}{% endblock %}
 {% block page_subtitle %}
-  {% if is_admin %}仅展示用户与聚合统计，不读取他人消息正文{% else %}按课程整理问答，围绕批注安排复习{% endif %}
+  {% if is_admin %}仅展示用户与聚合统计，不读取他人消息正文{% else %}先处理待归类与到期复习，再继续上次的会话{% endif %}
 {% endblock %}
 
 {% block topbar_actions %}
@@ -73,6 +73,42 @@
   </section>
 
 {% else %}
+  <section class="panel today-hero">
+    <div class="today-copy">
+      <h2>继续学习</h2>
+      {% if recent %}
+        <p class="muted">上次读到《{{ recent[0].title }}》{% if recent[0].course_name %} · {{ recent[0].course_name }}{% endif %}。先处理下面几件事，再继续读。</p>
+      {% else %}
+        <p class="muted">还没有会话。导入一段聊天记录，系统会按课程帮你整理。</p>
+      {% endif %}
+      <div class="today-actions">
+        {% if recent %}
+          <a class="btn btn-primary" href="/conversations/{{ recent[0].id }}">继续读上次的会话</a>
+        {% else %}
+          <a class="btn btn-primary" href="/imports">导入第一段对话</a>
+        {% endif %}
+        <a class="btn btn-ghost" href="/imports">导入聊天记录</a>
+      </div>
+    </div>
+    <div class="today-tasks">
+      <a class="today-task" href="/inbox">
+        <strong>{{ stats.inbox_count | num }}</strong>
+        <span>待归类</span>
+        <small class="muted">未归入课程的会话</small>
+      </a>
+      <a class="today-task" href="/reviews">
+        <strong>{{ stats.due_today_count | num }}</strong>
+        <span>今天到期</span>
+        <small class="muted">复习队列里已到期</small>
+      </a>
+      <a class="today-task" href="/conversations">
+        <strong>{{ stats.untagged_count | num }}</strong>
+        <span>未打标签</span>
+        <small class="muted">还没有知识点</small>
+      </a>
+    </div>
+  </section>
+
   {% if onboarding.status == 'pending' %}
     <section class="panel onboarding-summary">
       <div class="panel-head">

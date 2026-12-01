@@ -10,6 +10,7 @@ from starlette.datastructures import FormData, UploadFile
 
 from .auth import ensure_csrf
 from .config import settings
+from .markdown_render import render_markdown, render_markdown_highlighted
 
 templates = Jinja2Templates(directory=str(settings.templates_dir))
 
@@ -84,6 +85,22 @@ PLATFORM_LABELS = {
     "learning_space": "AI 学习",
     "other": "其他",
 }
+DIALOGUE_KIND_LABELS = {
+    "imported": "导入对话",
+    "theory": "理论答疑",
+    "quiz": "出题练习",
+}
+
+
+def dialogue_kind(platform: Any, mode: Any) -> str:
+    """区分导入资料与两种 AI 学习会话：平台 learning_space 才算 AI 生成。"""
+    if (platform or "") != "learning_space":
+        return "imported"
+    return "quiz" if mode == "quiz" else "theory"
+
+
+def dialogue_kind_label(platform: Any, mode: Any) -> str:
+    return DIALOGUE_KIND_LABELS[dialogue_kind(platform, mode)]
 
 
 def _as_datetime(value: Any) -> datetime | None:
@@ -197,6 +214,8 @@ templates.env.filters["date"] = format_date
 templates.env.filters["num"] = format_number
 templates.env.filters["bytes"] = format_bytes
 templates.env.filters["highlight"] = highlight
+templates.env.filters["md"] = render_markdown
+templates.env.filters["md_highlight"] = render_markdown_highlighted
 templates.env.globals["app_name"] = "学习空间"
 templates.env.globals["app_tagline"] = "把散落的问答，变成能复习的课程资料"
 templates.env.globals["asset_version"] = _asset_version()
@@ -205,5 +224,7 @@ templates.env.globals["kind_label"] = lambda v: KIND_LABELS.get(v or "", v or "�
 templates.env.globals["status_label"] = lambda v: STATUS_LABELS.get(v or "", v or "—")
 templates.env.globals["sender_label"] = lambda v: SENDER_LABELS.get(v or "", v or "—")
 templates.env.globals["platform_label"] = lambda v: PLATFORM_LABELS.get(v or "", v or "—")
+templates.env.globals["dialogue_kind"] = dialogue_kind
+templates.env.globals["dialogue_kind_label"] = dialogue_kind_label
 templates.env.globals["audit_table_label"] = lambda v: AUDIT_TABLE_LABELS.get(v or "", v or "—")
 templates.env.globals["audit_action_label"] = lambda v: AUDIT_ACTION_LABELS.get(v or "", v or "—")

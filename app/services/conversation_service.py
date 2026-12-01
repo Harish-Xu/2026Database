@@ -71,6 +71,17 @@ def make_snippet(text: str | None, keyword: str | None, limit: int = 170) -> str
     return prefix + flat[start:end] + suffix
 
 
+def _visible_conversations_sql() -> str:
+    """会话可见范围：本人来源，或共享课程成员。"""
+    return """(
+        s.owner_id = %(uid)s
+        OR (v.course_id IS NOT NULL AND EXISTS (
+            SELECT 1 FROM app.course_members cm
+             WHERE cm.course_id = v.course_id AND cm.user_id = %(uid)s
+        ))
+    )"""
+
+
 def filter_options(conn, user_id: int) -> dict:
     courses = conn.execute(
         """
@@ -100,7 +111,21 @@ def filter_options(conn, user_id: int) -> dict:
         """,
         (user_id, user_id),
     ).fetchall()
-    return {"courses": courses, "tags": tags}
+    kind_counts = conn.execute(
+        f"""
+        SELECT
+            count(*) FILTER (WHERE s.platform <> 'learning_space') AS imported,
+            count(*) FILTER (WHERE s.platform = 'learning_space'
+                               AND v.mode = 'quiz') AS quiz,
+            count(*) FILTER (WHERE s.platform = 'learning_space'
+                               AND v.mode <> 'quiz') AS theory
+          FROM app.conversations v
+          JOIN app.sources s ON s.id = v.source_id
+         WHERE {_visible_conversations_sql()}
+        """,
+        {"uid": user_id},
+    ).fetchone()
+    return {"courses": courses, "tags": tags, "kind_counts": kind_counts}
 
 
 def rrf_fuse(rank_lists: list[list[int]], k: int | None = None) -> list[int]:
@@ -207,6 +232,7 @@ def list_conversations(
     tag_id: int | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
+    kind: str | None = None,
     page: int = 1,
     cursor: str | None = None,
     direction: str = "after",
@@ -221,15 +247,7 @@ def list_conversations(
         "candidate_limit": settings.hybrid_candidate_limit,
     }
 
-    clauses = [
-        """(
-            s.owner_id = %(uid)s
-            OR (v.course_id IS NOT NULL AND EXISTS (
-                SELECT 1 FROM app.course_members cm
-                 WHERE cm.course_id = v.course_id AND cm.user_id = %(uid)s
-            ))
-        )"""
-    ]
+    clauses = [_visible_conversations_sql()]
 
     if course_id == "none":
         clauses.append("v.course_id IS NULL")
@@ -243,6 +261,15 @@ def list_conversations(
             "WHERE ct.conversation_id = v.id AND ct.tag_id = %(tag_id)s)"
         )
         params["tag_id"] = tag_id
+
+    if kind == "imported":
+        clauses.append("s.platform <> 'learning_space'")
+    elif kind == "ai":
+        clauses.append("s.platform = 'learning_space'")
+    elif kind == "theory":
+        clauses.append("s.platform = 'learning_space' AND v.mode = 'theory'")
+    elif kind == "quiz":
+        clauses.append("s.platform = 'learning_space' AND v.mode = 'quiz'")
 
     start = _parse_date(date_from)
     if start:
@@ -482,6 +509,7 @@ def list_conversations(
         "tag_id": tag_id or "",
         "date_from": date_from or "",
         "date_to": date_to or "",
+        "kind": kind or "",
         "page": page,
         "page_size": PAGE_SIZE,
         "total": total,
