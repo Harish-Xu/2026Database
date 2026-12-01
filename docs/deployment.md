@@ -152,6 +152,7 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.lan.yml exec -T ap
 
 ```bash
 cd /opt/learning-space
+sh deploy/bootstrap-lan.sh      # 生成 .env（随机 SESSION_SECRET；已存在则不覆盖）
 export COMPOSE_FILE="docker-compose.yml:deploy/docker-compose.lan.yml"   # 本 shell 内有效
 docker compose up -d --build
 ```
@@ -188,6 +189,12 @@ docker compose exec app python deploy/create_admin.py --username teacher --role 
 ```bash
 docker compose exec app python deploy/create_admin.py --username student01 --role student
 ```
+
+> 服务器模式下 `/groups`、`/tutor`、`/text2sql` 等学习页面只对学生开放，管理员账号只用于用户管理、审计与观测。部署后至少建一个学生账号才能验证学习功能。
+
+建号完成后把 `.env` 里的 `INIT_DB=1` 改成 `INIT_DB=0`：初始化只需一次，之后升级统一用
+`scripts/migrate.py`（容器内执行 `python scripts/migrate.py`）。`roles.sql` 每次初始化都会把
+`ls_app`/`t2s_reader` 的密码重置为开发默认值，这是避免重复初始化的另一个原因。
 
 账号写入 `app.users`，密码以 PBKDF2-HMAC-SHA256 哈希保存，审计触发器会记录这一次插入（不记密码列）。
 
