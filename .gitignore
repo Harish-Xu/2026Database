@@ -24,3 +24,9 @@ data/verification/*
 !data/verification/report.json
 docs/video-tmp/
 docs/汇报-preview.pdf
+
+# 汇报
+report-deck/
+*.pptx
+# macos 无用产物
+.DS_Store
