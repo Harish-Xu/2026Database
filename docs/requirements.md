@@ -2,6 +2,33 @@
 
 本文档按 `Rxx-Fxx` 编号拆解需求，给出输入、输出、异常、设计要点、代码位置与验收点。测试文件位于 `tests/`，端到端检查位于 `scripts/verify.py`。
 
+## 0. 数据库视角速览
+
+答辩时先看这张表：每条需求最终落在哪些数据库对象上，以及用哪一项验收证明它成立。
+
+| 需求 | 关键表 / 视图 | 约束、触发器与索引 | 验收 |
+| --- | --- | --- | --- |
+| R01 聊天记录导入 | `sources`、`conversations`、`messages`、`import_batches` | 唯一键 `(source_id, external_id)`、消息内容哈希、单事务入库、`pg_advisory_xact_lock` | `import.*`（preview / confirm / broken / adapters） |
+| R02 课程、成员与标签 | `courses`、`course_members`、`tags`、`conversation_tags` | 延迟约束触发器保证每门课恰好一个 owner；标签归属触发器 | `auth.roles`、`schema.constraints` |
+| R03 检索与阅读 | `messages`、`conversations` | `pg_trgm` GIN、`(sort_at, id)` 复合索引、`vector(1536)` + HNSW、游标分页 | `search.keyword`、`search.filters`、`search.context`、`search.hybrid` |
+| R04 批注与复习 | `annotations`、`review_items`、`review_logs` | 唯一 `(user_id, annotation_id)`；`SELECT … FOR UPDATE` 行锁；FSRS 状态列 | `annotation.lifecycle`、`review.activity` |
+| R05 统计与导出 | 聚合查询、物化视图实验 | 条件聚合、`generate_series` 补零、`DISTINCT ON` | `stats.overview`、`stats.csv` |
+| R06 用户、认证与权限 | `users`、`courses`、`course_members` | PBKDF2 哈希列、`ROLE_RANK` 校验、三层可见范围 | `auth.passwords`、`auth.scope`、`auth.denied` |
+| R07 Text2SQL | `t2s.*` 18 个视图、`text2sql_log` | `security_barrier` 视图、`t2s_reader` 只读角色、审计表 | `t2s.run`、`t2s.guard`、`t2s.preflight`、`t2s.audit`、`t2s.role` |
+| R08 管理 | `users`、`audit_log` | 管理员不进入课程页面；审计只记元数据 | `auth.denied`、`db.audit` |
+| R09 快速采集与体验 | `api_tokens`、`import_batches` | 令牌仅存 SHA-256、作用域列、限流计数 | `token.ingest`、`capture.paste` |
+| R10 离线学习 | `review_logs` + 浏览器 IndexedDB | 客户端事件 ID 幂等（`ON CONFLICT`） | `test_offline_assets.py`、`review.activity` |
+| R11 整理建议 | `tags`、`annotations`（总结类） | 新标签按 `(owner_id, name)` 去重，摘要复用已有批注 | `ai.organize` |
+| R12 知识先修图 | `tag_edges` | 环检测触发器、同 owner 校验、递归 CTE 闭包 | `graph.prerequisites` |
+| R13 命令行客户端 | `api_tokens` | 只读 `/api/search`、复用 `/api/ingest` | `test_cli.py` |
+| R14 MCP 工具接口 | `api_tokens`（作用域） | 令牌显式授予 `annotate` 才能写 | `test_mcp_api.py`、`test_mcp_server.py` |
+| R15 RLS 隔离对比 | 视图 / RLS / 应用层 WHERE | 临时事务内切换策略，全部回滚 | `db.rls` |
+| R16 审计历史 | `audit_log` | `SECURITY DEFINER` 触发器，90 天保留 | `db.audit` |
+| R17 数据库观测 | `pg_stat_*`、`EXPLAIN` | 只读统计视图 + 白名单执行计划 | `db.observability` |
+| R18 桌面个人模式 | 同一套 schema 与迁移 | 内置 PostgreSQL 16，首次启动自动备份 + 迁移 | `--smoke`（Windows / macOS CI） |
+
+下面按需求给出输入、输出、异常与实现位置。
+
 ## R01 聊天记录导入
 
 | ID | 功能 | 输入 | 输出 / 行为 | 异常与边界 | 实现位置 | 验收 |

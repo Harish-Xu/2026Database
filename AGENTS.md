@@ -2,7 +2,7 @@
 
 开始任何任务前，先读 **`docs/handoff.md`**（项目是什么、已完成什么、下一步建议、运行与验收命令）。随后按任务读 `README.md` 的“答辩重点”、`docs/report.md`、`docs/demo-script.md` 或对应代码。
 
-当前基线：`v0.4.1`（Windows NSIS / macOS DMG 已发布）；20 张表、18 个视图、13 个触发器、65 个索引、423 个 pytest、43/43 验收。
+当前基线：`v0.4.1`（Windows NSIS / macOS DMG 已发布）；20 张表、18 个视图、13 个触发器、65 个索引、438 个 pytest、43/43 验收。
 
 硬性约定：
 
@@ -12,4 +12,4 @@
 - 一项功能一个分支；动 schema 必须附带编号迁移。
 - 每个 AI 能力都必须有无模型降级路径；页面标注当前模式。
 - 合入前必须通过：`ruff check .`、`pyright app`、`pytest -q`、`scripts/verify.py`。
-- 课程汇报保持数据库视角；检索部分以 README 的“答辩重点”为主线。
+- 课程汇报保持数据库视角；主线以 README 第一节「数据库设计」与 `docs/design.md` 为准。

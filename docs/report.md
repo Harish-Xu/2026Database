@@ -12,7 +12,7 @@
 
 本项目实现了一个以“聊天记录”为核心的关系数据库应用系统。系统把 Qoder、ChatGPT、DeepSeek 等平台的问答导出文件解析为统一格式，按课程、来源、标签组织；支持中文检索、会话上下文、批注、间隔复习、统计导出，并额外实现了受数据库只读权限视图保护的 Text2SQL 页面。
 
-数据库包含 17 张表（15 张业务表 + 1 张审计表 + 1 张引导状态表）、15 个权限视图、10 个触发器、多组唯一/检查/外键约束；应用层使用参数化 SQL 与显式事务，不依赖 ORM。导入流水线采用“解析 → 校验 → 持久化预览 → 单事务确认 → 查重”的结构，并在文件导入之外提供平台原生导出适配、采集令牌 + Bearer 接口与 MV3 浏览器扩展。标签之间还维护一张有向无环的先修关系图，用递归 CTE 做环检测、闭包与最短路径查询；另在隔离事务中用 RLS 与应用层 WHERE、`security_barrier` 视图做同规则对比实验。审计触发器只记录对象、主键与变更列名，不保存字段值，消息与批注表不开启审计；管理员观测页只展示 PostgreSQL 统计视图与白名单执行计划，不提供任意 SQL 输入。另提供 Windows / macOS 桌面个人版安装包：内置裁剪后的 PostgreSQL 16 与 PyInstaller sidecar，首次启动自动建库并创建本地管理员，数据只保存在本机；同一 Wi-Fi 下手机可扫码访问同一实例，数据库端口永不对外。系统通过 395 个自动化测试、12 项浏览器 E2E 与 42 项端到端验收检查，覆盖 schema、权限、导入幂等、中文检索、全局搜索、统计、批注复习与 FSRS 调度、整理建议、知识先修图、离线同步、导出、Text2SQL 安全、命令行与 MCP 接口、令牌作用域、RLS 隔离一致性、审计元数据边界、数据库观测与事务回滚。
+数据库包含 20 张表（12 张基线表 + 8 张迁移新增表）、18 个只读权限视图、13 个触发器、65 个索引、多组唯一/检查/外键约束；应用层使用参数化 SQL 与显式事务，不依赖 ORM。导入流水线采用“解析 → 校验 → 持久化预览 → 单事务确认 → 查重”的结构，并在文件导入之外提供平台原生导出适配、采集令牌 + Bearer 接口与 MV3 浏览器扩展。标签之间还维护一张有向无环的先修关系图，用递归 CTE 做环检测、闭包与最短路径查询；另在隔离事务中用 RLS 与应用层 WHERE、`security_barrier` 视图做同规则对比实验。审计触发器只记录对象、主键与变更列名，不保存字段值，消息与批注表不开启审计；管理员观测页只展示 PostgreSQL 统计视图与白名单执行计划，不提供任意 SQL 输入。另提供 Windows / macOS 桌面个人版安装包：内置裁剪后的 PostgreSQL 16 与 PyInstaller sidecar，首次启动自动建库并创建本地管理员，数据只保存在本机；同一 Wi-Fi 下手机可扫码访问同一实例，数据库端口永不对外。系统通过 438 个自动化测试、12 项浏览器 E2E 与 43 项端到端验收检查，覆盖 schema、权限、导入幂等、中文检索、全局搜索、统计、批注复习与 FSRS 调度、整理建议、知识先修图、离线同步、导出、Text2SQL 安全、命令行与 MCP 接口、令牌作用域、RLS 隔离一致性、审计元数据边界、数据库观测与事务回滚。
 
 ---
 
@@ -142,7 +142,7 @@
 
 ### 5.1 关系模式
 
-17 张表位于 `app` schema（12 张基线表 + 5 张迁移新增表）：
+20 张表位于 `app` schema（12 张基线表 + 8 张迁移新增表）：
 
 1. `users`：账号、PBKDF2 哈希、显示名、系统角色、启停状态。
 2. `courses`：课程编号、名称、学期、教师、创建者。
@@ -207,264 +207,46 @@
 
 > 运行层面还有一个与镜像有关的完整性细节：从 `postgres:16-alpine` 切换到 `pgvector/pgvector:pg16` 时，基础镜像的 libc 排序规则不同，旧数据目录中的文本唯一索引可能查不到部分中英文混合值。系统通过 `verify.schema.index_health` 对每个标签执行索引查找来发现该问题，修复方式是对演示库与测试库执行 `REINDEX DATABASE`。
 
-## 6. 功能实现
-
-### 6.1 登录与概览
-
-![登录页](screenshots/00-login.png)
-
-登录使用 Session Cookie `ls_session`，密码以 PBKDF2-HMAC-SHA256（210,000 次迭代）存储；所有 POST 表单校验 CSRF token。登录后的概览展示课程、会话、消息、待复习数量和最近会话、8 个月活跃度、今日复习。
-
-![学习概览](screenshots/01-dashboard.png)
-
-### 6.2 课程与成员
-
-课程列表只显示当前用户作为成员加入的课程；详情页展示角色、成员、会话、标签和统计。owner 可以编辑课程、添加成员、调整角色；每门课必须恰好一个 owner。
-
-![课程列表](screenshots/02-courses.png)
-
-![课程详情](screenshots/03-course-detail.png)
-
-### 6.3 检索与阅读
-
-会话列表支持关键词、课程、标签、日期范围筛选与游标分页；关键词命中标题或消息正文，列表展示命中片段、消息数、平台与标签。会话详情按 `seq_no` 展示消息，支持按发送者过滤、关键词高亮、内联批注、所属课程与标签编辑。
-
-列表默认按“最近一条消息时间、会话 id”倒序排列，与索引顺序一致。首页用窗口函数一并取出总数，并把 `(时间, id)` 与总数编码成不透明游标；后续翻页使用行值比较 `(sort_at, id) < (…)` 取下一页，向前翻页则反转比较方向与排序后再倒回，避免深分页的 OFFSET 扫描。混合检索的排名来自查询期 RRF 分数，无法写成稳定的数据库排序键，因此按融合结果位置生成位置游标；非法游标一律回退首页，收藏/筛选参数在翻页链接中原样保留。
-
-配置向量模型后，关键词检索自动升级为混合检索：词法候选与向量候选分别排序，再用 RRF 融合成统一的会话排名；纯语义命中的会话会显示“语义相近”标记，搜索摘要处标注“混合检索”。未配置模型或嵌入调用失败时，页面标注“词法检索”，结果不受影响。验收时用本地嵌入桩验证了完整 UI 路径：补齐 64/420 条向量、混合检索徽标、5 条纯语义命中，以及默认无 Key 时的词法退化。
-
-![会话列表](screenshots/04-conversations.png)
-
-![会话详情](screenshots/05-conversation-detail.png)
-
-### 6.4 导入流水线
-
-导入页支持 JSON 与 Markdown，单文件 ≤ 5 MB、≤ 2000 条消息。上传后先解析并写入 `import_batches`，生成 30 分钟有效的预览；预览页展示会话数、消息数、新增/可更新/完全重复分类，并允许逐会话选择与课程映射。
-
-“本地工具”入口直接读取本机已安装的 Codex CLI（`~/.codex/sessions/**/*.jsonl`）、opencode（SQLite `opencode.db`，以 `mode=ro` + `query_only` 打开）与 Qoder CLI（`~/.qoder-cn/projects/<项目>/<会话>.jsonl`）的会话列表，按更新时间排序并标注是否已导入。用户勾选后，服务端按实时列表校验会话 ID、只提取用户/助手文本（跳过工具调用、思考过程、命令输出、文件内容与子代理记录），再生成与文件导入完全相同的预览批次，因此查重、课程映射、单事务入库与失败回滚全部复用。该功能默认仅在桌面个人模式开启，服务器部署需显式设置 `LS_HARNESS_IMPORT=1`。
-
-![导入页](screenshots/07-imports.png)
-
-![导入预览](screenshots/08-import-preview.png)
-
-确认入库在一个事务内完成：锁批次、按来源加 advisory lock、upsert 来源、按 `(source_id, external_id)` 合并会话、按 `(conversation_id, seq_no)` 跳过重复消息、get-or-create 标签、写关联；成功后清空 payload 并标记 imported。任一步失败整体回滚，批次标记 failed。
-
-重复导入 `qoder_ml.json` 的验收结果：新增 0 会话、0 消息，跳过 84 条消息；`broken.json` 被拒绝并返回 8 条校验错误。
-
-### 6.5 批注与复习
-
-批注支持笔记、疑问、纠错、总结四类；可以标记解决、编辑、删除，或加入复习队列。复习队列按到期日排序，展示批注内容、原消息片段、课程和状态。打卡时按「重来 / 困难 / 良好 / 容易」四档评分，由 FSRS 风格调度器根据稳定性、难度与距上次复习的天数计算下次间隔：新卡片四档初始间隔约为 1 / 1 / 2 / 8 天，回忆成功会增长稳定性，重来则缩短间隔并累加遗忘次数；间隔上限 365 天，也可以标记掌握或重置。`REVIEW_ALGORITHM=simple` 可回退到旧的间隔翻倍，便于对照；评分、算法、间隔与到期日都写入 `review_logs`，离线打卡统一按「良好」补交。
-
-![批注](screenshots/09-annotations.png)
-
-![复习队列](screenshots/10-reviews.png)
-
-### 6.6 统计与导出
-
-统计页实时聚合：概览卡片、课程排名（消息数）、8 个月活跃度（补零）、标签 Top12、批注类型与解决率、复习状态与到期、重复内容检测。所有计数实时 `COUNT`，不保存冗余计数列。
-
-![统计](screenshots/11-stats.png)
-
-导出包括：
-
-- 统计 CSV：UTF-8 BOM，列 `section,item,metric,value`，Excel 直接打开不乱码。
-- 单会话 Markdown：标题、课程、平台、账号、标签、消息、内联批注，含模拟数据声明。
-- 个人全量 zip：只打包本人来源的会话 Markdown、批注 CSV、复习 CSV 与 manifest 计数，文件名带用户名与日期；共享课程中他人的消息与批注不会进入压缩包，管理员账户不提供该入口。
-
-数据库侧另提供 `scripts/backup.py`：调用 `pg_dump --format=custom` 生成可恢复的 `.dump`，默认保留最近 10 份；恢复使用 `pg_restore --clean --if-exists`，且只允许写入 `*_test` 库，需要覆盖其他库时必须显式 `--force`，避免误伤演示库。
-
-### 6.7 Text2SQL
-
-Text2SQL 页面提供示例问题、结果表格、生成的 SQL、解释和最近查询历史。默认无 API Key 时使用本地规则 mock，界面明确标注“本地规则模式（未配置大模型 Key）”；配置 `LLM_API_KEY` 后走 OpenAI 兼容接口。
-
-![Text2SQL 结果](screenshots/13-text2sql-result.png)
-
-![Text2SQL 历史](screenshots/13b-text2sql-history.png)
-
-### 6.8 管理与越权
-
-管理员只看到用户管理与系统聚合统计，不能进入课程/会话页面。管理页新增只读的审计时间线：可按对象与动作筛选，展示操作者、主键与变更列名；审计表对应用角色只读，消息与批注表未开启审计，因此管理员无法借此读取学习内容。bob 作为数据库课程 viewer，访问课程编辑页返回 403。错误页会说明可能原因，并提供“看看我参与的课程”“回到概览”“返回上一页”等恢复入口。
-
-![管理员](screenshots/14-admin.png)
-
-![管理员审计](screenshots/14b-admin-audit.png)
-
-![越权 403](screenshots/15-permission-denied.png)
-
-### 6.9 采集闭环与体验
-
-除了统一 JSON / Markdown 文件导入，系统提供六条更低摩擦的采集路径：
-
-1. **平台原生导出适配**：ChatGPT `conversations.json` 沿 `current_node` 还原主线并转换 UTC 时间；Qoder `sessions` 导出做字段别名映射；DeepSeek Markdown 识别 `### User/Assistant` 与英文元信息。适配层只做归一，之后复用同一套解析、校验与入库逻辑。
-2. **采集令牌 + Bearer API**：`/tokens` 创建的令牌明文只显示一次，服务端仅存 SHA-256；令牌默认 `{read,ingest}`，MCP 写批注需显式勾选 `annotate`；`POST /api/ingest` 按 `course_code` 自动归课，每令牌每分钟 60 次固定窗口限流，可随时撤销。
-3. **MV3 浏览器扩展**：`extension/` 固定权限只有 `activeTab` / `storage`，仅当用户点击「发送到学习空间」时读取当前会话并调用 `/api/ingest`；令牌保存在本机浏览器，不写入网页。
-4. **PWA Share Target**：手机从任意 App 分享文本/链接，解析结果进入 `import_batches` 预览。
-5. **裸文本粘贴**：直接粘贴 `我：… / 助手：…` 对话，自动识别角色、时间与课程/标签。
-6. **本地工具直读**：桌面模式下的“本地工具”向导读取 Codex CLI / opencode / Qoder CLI 的会话列表，勾选即生成预览；只读访问、只取对话文本，会话 ID 必须命中实时列表。
-
-所有路径最终都走同一套预览与单事务入库流程；未指定课程的会话进入收件箱，可批量归入课程。
-
-- 导入向导固定为“选择 → 预览 → 结果”三步，支持拖放上传与粘贴双入口。
-- 收件箱只允许移动本人且当前未归类的会话，避免编辑者误动共享课程数据。
-- 删除批注、复习项或标签后提供 5 秒撤销；离开页面时兜底提交，避免“看起来删了其实没删”。
-- 登录页演示账号可一键进入；新账号概览给出建课、导入、收件箱三步引导。
-- 静态资源使用 GZip 与版本化长缓存，首屏 JS 约 8KB。
-
-![采集令牌](screenshots/22-tokens.png)
-
-![平台原生导出预览](screenshots/26-platform-import.png)
-
-![浏览器扩展](screenshots/21-extension-popup.png)
-
-![收件箱](screenshots/17-inbox.png)
-
-![分享预览](screenshots/18-share.png)
-
-![导入结果](screenshots/19-import-result.png)
-
-![粘贴导入](screenshots/20-import-paste.png)
-
-### 6.10 全局搜索与离线学习
-
-全局搜索同时检索会话标题、消息正文、本人批注、课程与标签，支持 `/` 与 `Ctrl/Cmd+K` 唤起、最近搜索与最近访问；结果按类型分组并高亮关键词。会话快照可保存到浏览器 IndexedDB，离线页独立于服务端渲染，支持阅读、搜索已保存会话、缓存复习队列、暂存批注草稿与复习打卡；恢复联网后按客户端事件 ID 幂等提交。
-
-![全局搜索](screenshots/23-search.png)
-
-![搜索快捷弹窗](screenshots/23b-search-dialog.png)
-
-![离线已保存会话](screenshots/24-offline-saved.png)
-
-![离线阅读](screenshots/24b-offline-reader.png)
-
-![离线复习](screenshots/25-offline-review.png)
-
-### 6.11 整理建议（AI 标签与摘要）
-
-配置 `LLM_API_KEY` 后，会话详情页的“归类与标签”面板会出现「生成 AI 建议」按钮。点击后服务端读取该会话前 40 条消息（每条最多 800 字、总计 6000 字），调用 OpenAI 兼容接口，要求返回 `{summary, tags}`。服务端复用用户已有同名标签、去重并限制为 3 个标签，摘要清洗后限制 500 字；结果只回填页面表单，用户检查并点击「保存归类与摘要」后才会落库。未配置 Key 或 `SUGGEST_MODE=off` 时按钮隐藏，课程、标签与摘要仍可手动填写。
-
-保存沿用原归类事务：新标签通过 `ON CONFLICT (owner_id, name)` 去重；摘要保存为该用户在此会话的最新“总结”批注（`kind='summary'`），重复保存执行 UPDATE，留空则 DELETE。这样不需要新增表，也不会产生多条重复摘要。viewer 调用接口会得到 403，管理员没有入口。
-
-验收使用本地 LLM 桩验证了完整链路：按钮出现 → 建议填入摘要与标签 → 保存 → 页面显示“总结”批注与新标签；另在无 Key 实例上确认按钮不渲染、表单可用。`verify.ai.organize` 在演示库事务中覆盖标签幂等写入、摘要唯一更新与 viewer 越权拦截。
-
-### 6.12 知识先修图
-
-标签不仅用于筛选，还可以表达“先学什么、后学什么”。`/tags/graph` 把当前用户的标签组织成有向无环图：一条 `from_tag_id → to_tag_id` 的边表示前者是后者的先修知识。演示数据里有 32 条边，覆盖 SQL→索引→B+树、事务→隔离级别、进程→线程、TCP→握手等链路。
-
-3 个设计要点：
-
-1. **环由数据库拦截**。`tag_edges` 上的 BEFORE 触发器先检查两端标签属于同一用户，再用从 `to_tag_id` 出发的递归 CTE 判断 `from_tag_id` 是否已可达；若可达则抛 `check_violation`，服务层再翻译成可读提示。这样即使绕过页面直接写库，也得到同一约束。
-2. **递归闭包放在视图里**。`t2s.v_my_tag_prerequisites` 用 `WITH RECURSIVE` 先锁定当前用户的标签集合，再逐层展开先修链，并用 `DISTINCT ON` 只保留每个标签的最短深度。页面上的“完整先修链（含间接）”和 Text2SQL 的“哪些标签有三层以上先修”都读这个视图。
-3. **布局在应用层做**。服务层按最长路径给节点分层，同层纵向排列，用三次贝塞尔曲线画边；随后把连通分量按“出现次数最多的课程”合并成课程卡片，孤立标签单独列出。这样页面不会变成一张巨大的全屏图，而是六张可读的课程子图。
-
-| 验证项 | 结果 |
-| --- | --- |
-| 先修边 / 连通分量 | 32 条 / 6 组 |
-| “最短路径”的完整先修链 | 图（深度 1）→ 最短路径（深度 2） |
-| 试图添加 最短路径→图 | 被触发器拒绝（成环） |
-| 添加 BFS→Dijkstra 后闭包 | Dijkstra 新增一层，删除后恢复 |
-
-![知识先修图](screenshots/27-tag-graph.png)
-
-选中标签后，右侧（窄屏为下方）会显示直接先修、递归先修链、解锁的后续标签和关联会话，见 [detail 截图](screenshots/27b-tag-graph-detail.png)。`verify.graph.prerequisites` 在演示库事务中覆盖闭包、防环与增删。管理员没有该页面入口；所有查询天然按属主过滤。
-
-### 6.13 命令行客户端
-
-`app/cli.py` 提供两个子命令，复用现有 JSON API，不复制业务逻辑：
-
-```bash
-export LS_BASE_URL=http://127.0.0.1:8000
-export LS_TOKEN=ls_xxxxxxxx
-
-ls search "隔离级别" --limit 5
-ls import data/samples/qoder_db.json --course-code DB
-```
-
-- `ls search` 调用 `GET /api/search?q=...`。该接口与浏览器会话分离，使用 `Authorization: Bearer` 采集令牌，因此脚本和外部只读客户端不需要 Cookie/CSRF；管理员会被拒绝，关键词为空返回 400，结果仍按“本人来源或共享课程成员”过滤。
-- `ls import` 读取统一 JSON，先做本地形状检查，再调用 `POST /api/ingest`。`--course-code` 会覆盖每个会话的课程编号，`--platform` 覆盖来源平台；服务端继续复用预览、查重与单事务确认，重复导入返回新增 0 而不是重复写入。
-- 两个命令都支持 `--json`，便于管道处理；默认输出是简洁的中文摘要。令牌可放在 `LS_TOKEN`，避免出现在命令历史里；CLI 不会打印令牌。
-
-Markdown 导入仍需走网站上传页，因为 CLI 只发送统一 JSON，避免在客户端再维护一套解析规则。`tests/unit/test_cli.py` 覆盖文档改写与输出格式，`tests/integration/test_api_search.py` 覆盖令牌搜索的可见范围、管理员拒绝与空查询。
-
-### 6.14 MCP 工具接口
-
-`app/mcp_server.py` 通过 stdio 暴露 JSON-RPC 2.0（MCP `2024-11-05`），让 Claude Desktop、Cursor 等客户端把学习空间当作工具使用。服务不直接连接数据库，而是以 `LS_TOKEN` 调用本机 Bearer API，因此沿用同一套权限过滤、限流与审计边界。
-
-- 工具：`search`、`get_conversation`、`list_due_reviews` 为只读；`add_annotation` 为唯一写工具，只能新增批注，不能修改或删除已有批注。
-- 作用域：迁移 006 给 `app.api_tokens` 增加 `scopes text[]`，默认 `{read,ingest}`，允许值为 `read` / `ingest` / `annotate`；`require_scope` 在服务端逐端点校验，页面创建令牌时需显式勾选才会写入 `annotate`。
-- 端点：`/api/mcp/me` 返回作用域，客户端据此隐藏无权工具；`/api/mcp/search`、`/api/mcp/conversations/{id}`、`/api/mcp/reviews/due`、`/api/mcp/annotations` 分别对应四个工具。管理员在令牌层即被拒绝，MCP 端点也会再次检查。
-- 协议：支持 `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call` 与批量请求；JSON 解析失败、未知方法与参数错误分别返回标准 JSON-RPC 错误码，工具执行失败以 `isError` 结果返回，便于模型自行修正。
-
-```json
-{
-  "mcpServers": {
-    "learning-space": {
-      "command": "C:/path/to/learning-space/.venv/Scripts/python.exe",
-      "args": ["-m", "app.mcp_server"],
-      "env": {
-        "LS_BASE_URL": "http://127.0.0.1:8000",
-        "LS_TOKEN": "ls_你的令牌"
-      }
-    }
-  }
-}
-```
-
-`tests/unit/test_mcp_server.py` 覆盖工具过滤、输入校验、结果格式、JSON-RPC 错误与批量请求；`tests/integration/test_mcp_api.py` 覆盖作用域拒绝、会话/批注可见范围、到期复习与幂等写入。
-
-### 6.15 RLS 与 security_barrier 视图对比实验
-
-`app/services/rls_experiment.py` 在 `force_rollback` 事务内创建随机 schema 与 NOLOGIN 探针角色，克隆 `sources`、`course_members` 和两张 `conversations`（一张普通表、一张启用 `FORCE ROW LEVEL SECURITY` 的策略表），用三种方式读取“当前用户可见的会话”：现有 `t2s.v_my_conversations`、应用层显式 WHERE、基表 RLS；三者都从 `app.user_id` GUC 取当前用户。事务结束时 schema、角色与克隆表全部回滚。
-
-在演示库上（alice 30 个可见会话、bob 12 个）结果为：
-
-| 方式 | alice | bob | 计划形状 | 未设置 GUC |
-| --- | --- | --- | --- | --- |
-| `t2s.v_my_conversations` | 30 | 12 | 每次出现 `Subquery Scan`，过滤器被 barrier 包裹 | 0 行 |
-| 应用层 WHERE | 30 | 12 | 直接出现 GUC 比较与 hashed SubPlan | — |
-| RLS 策略 | 30 | 12 | 与 WHERE 计划相同，策略谓词被内联到基表扫描 | 0 行 |
-
-三种方式行集合完全一致。视图方案的 `security_barrier` 阻止谓词下推到基表，便于把权限规则封装在一个对象里；RLS 方案的计划与应用层 WHERE 基本相同，说明它不会额外引入一层执行节点，但需要为每张表维护策略，且表属主与超级用户默认绕过，必须配合 `FORCE ROW LEVEL SECURITY` 与独立运行角色。演示数据量小，执行时间均在 1 ms 以下、噪声较大，因此报告以计划形状而非耗时作为主要证据。现有个人场景继续使用“只读角色 + `security_barrier` 视图”；RLS 实验用于答辩时展示另一种数据库层隔离方案的代价与收益。
-
-运行 `scripts/rls_experiment.py` 会输出摘要并写入 `data/verification/rls-experiment.json`；`verify.py` 的 `db.rls` 检查确认两种用户的行集合一致、GUC 未设置时返回 0 行，且实验对象全部回滚。
-
-### 6.16 审计历史与通用触发器
-
-`sql/migrations/007_add_audit_log.sql` 新增 `app.audit_log` 与通用触发器函数 `app.audit_row_change()`。只有 `courses`、`course_members`、`users` 三张管理型表开启审计；`messages`、`annotations`、`review_items` 等学习内容表刻意不开启，避免管理员页面成为读取正文或批注的旁路。
-
-每次增删改写入一行：`actor_user_id`（来自事务内 GUC `app.actor_user_id`，未设置记为系统）、`table_name`、`action`、`row_pk`（JSONB，课程/用户为 `{id}`，成员为 `{course_id, user_id}`）与 `changed_columns`（列名数组）。触发器用 `to_jsonb(OLD/NEW)` 做键级比较得到变更列，不保存任何字段值；`password_hash` 即使变更也不会出现在列名中。课程服务与管理员启停操作在各自事务内调用 `set_actor()`，因此审计与业务写入同成同败。
-
-权限边界：`ls_app` 对 `audit_log` 只有 `SELECT`，没有 `INSERT/UPDATE/DELETE/TRUNCATE`；写入由 `SECURITY DEFINER` 触发器完成。清理函数 `app.prune_audit_log(retain_days)` 同样以属主身份执行，只允许清理至少 90 天前的记录，并对应用角色单独授权，`PUBLIC` 无执行权限。管理页 `/admin` 的时间线支持按对象/动作筛选，底部按钮手动清理 90 天前记录；页面只展示元数据，不渲染正文或批注内容。
-
-演示库种子数据留下 15 条系统/课程创建事件（3 个用户、5 门课程、7 条成员关系），用于说明审计链路。`verify.py` 的 `db.audit` 检查在一次课程更新中确认操作者、主键与 `changed_columns = ['description']` 被记录，同时断言应用角色对审计表没有写权限。
-
-### 6.17 数据库观测页
-
-`/admin/observability` 只对系统管理员开放，数据全部来自 PostgreSQL 统计视图，不读取 `app.messages`、`annotations` 或 `review_items` 的正文：
-
-- 概览：`pg_database_size`、`pg_stat_database` 的缓存命中率、连接数、事务提交/回滚、临时文件与死锁。
-- I/O：`pg_stat_io` 按 `backend_type` 聚合读写、扩展、命中、驱逐与 fsync。
-- 表访问与膨胀：`pg_stat_user_tables` 的顺扫/索引扫描、活元组/死元组、变更计数与总大小。
-- 索引使用：`pg_stat_user_indexes` 的扫描次数、读取元组与索引大小，按“最不受欢迎”排序，辅助发现冗余索引。
-- 慢查询：可选 `pg_stat_statements`，按平均执行时间排序，只显示归一化语句（不含参数值），并过滤掉 `pg_stat_statements`、`EXPLAIN` 自身与工具类语句。
-- 执行计划：只接受 4 个白名单键（消息关键词检索、会话列表、到期复习、课程聚合），用 `EXPLAIN (FORMAT JSON)` 估算，不实际执行；页面把计划树拍平成“节点/关系/代价/估算行/条件”表格。
-
-安全边界是“可观测但不可自由查询”：页面没有 SQL 输入框，管理员不能借它读取他人消息；慢查询即使包含字面量也已在数据库侧归一化。迁移 008 在扩展可用时条件创建 `pg_stat_statements` 并给 `ls_app` 授予 `pg_read_all_stats`；若容器未预加载该库，页面显示降级说明，I/O、表访问、索引与执行计划仍可用。`verify.py` 的 `db.observability` 检查覆盖库大小、缓存率、I/O 行、消息表统计、索引统计、计划根节点、扩展安装状态与慢查询可用性。
-
-![数据库观测](screenshots/28-observability.png)
-
-### 6.18 桌面个人模式（Tauri v2，可选）
-
-同一套站点可以打成“装好即用”的桌面应用：每个用户的数据只保存在本机，不需要服务器、Docker 或本机 Python。安装包内置裁剪后的 PostgreSQL 16（含 `pg_trgm`、`pgvector`）与 PyInstaller onedir sidecar，Rust 壳负责进程编排：
-
-- 首次启动：读取/生成 `config.json` 与 `.env`（随机 `SESSION_SECRET` 及 `postgres`/`ls_app`/`t2s_reader` 密码），执行 `initdb --locale=C --encoding=UTF8`，写入受管 `postgresql.conf` 块（`listen_addresses='127.0.0.1'`、`max_connections=20`、`shared_buffers=128MB`）后 `pg_ctl start`。
-- `ls-server bootstrap` 建主库、schema、迁移、视图与角色，迁移前自动 `pg_dump` 备份；随后 `ls-server serve`，轮询 `/healthz` 返回 200 后打开页面。首次进入 `/setup` 创建本地管理员账号（直接设为 admin）。个人模式下这个账号同时是本机学习者，侧边栏保留“管理”和“学习”两组入口；演示模式的管理员仍只看聚合数据，两种模式的边界由 `LS_DESKTOP_MODE` 区分。
-- 数据目录：Windows `%LOCALAPPDATA%\com.learningspace.desktop`，macOS `~/Library/Application Support/com.learningspace.desktop`；备份保留 7 份，卸载默认保留数据。
-- 托盘“手机访问…”把 sidecar 以 `--host 0.0.0.0` 重启并显示 LAN URL 与二维码；多网卡时列出候选地址（默认路由、真实网卡优先，虚拟机/VPN 标为虚拟）并可手动切换。关闭开关立即恢复 `127.0.0.1`。PostgreSQL 始终只监听回环地址，局域网是明文 HTTP，仅限可信 Wi-Fi。
-- 分享窗口提供只读网络诊断：本机与局域网地址探测、网络位置、监听端口、防火墙状态，以及防火墙放行、AP 隔离等提示和可复制命令；不自动改系统设置、不提权。`/healthz` 暴露 `bind_host` 供手机自检。
-- 安装目录或用户名含中文时，不会把非 ASCII 路径直接交给 PostgreSQL：数据目录与安装目录各经一个 `subst` 盘符转发（Windows 版 PG 用 ANSI 代码页解析 junction 目标，junction 在英文系统上会失效）。
-- 桌面模式是唯一的明文 HTTP 例外（`LS_DESKTOP_MODE=1` 且 `LS_ALLOW_INSECURE_HTTP=1` 才关闭 Secure Cookie 与 HSTS）；普通生产部署仍强制 Secure/HSTS。
-
-本机实测（Windows 11 x64）：0.3.0 安装后资源约 105 MiB，NSIS 安装包 36.9 MiB；构建内 `--smoke`（initdb → 迁移 → 启动服务 → `/healthz` → 备份 → 停止）7–8 s（安装后首次启动 12–17 s、热启动 3.5 s 为 0.2.0 实测，流程未变）；开启局域网后 `http://10.47.125.30:8765/` 可登录，`55432` 从局域网不可达，关闭开关后立即失效；安装到含中文的目录、`LS_HOME` 也为中文时 smoke 通过。macOS（Apple Silicon）由 CI 构建 DMG（0.3.0 为 47.1 MiB）并执行 `.app` 内 smoke，尚未人工验收。完整构建、目录结构、体积预算与安全边界见 [desktop-packaging.md](desktop-packaging.md)。
+## 6. 功能实现：数据模型如何支撑功能
+
+本节只说明每类功能落在哪些表、视图、触发器与索引上；逐页截图与交互细节见附录 C。
+
+### 6.1 数据库工作量清单
+
+| 对象 | 数量 | 说明 | 位置 |
+| --- | --- | --- | --- |
+| 基表 | 20 | 12 张基线表 + 8 张迁移新增（复习流水、令牌、先修边、审计、引导、掌握度、答题、AI 设置） | `sql/schema.sql`、`sql/migrations/` |
+| 只读权限视图 | 18 | 全部 `security_barrier`，按 `app.user_id` 过滤 | `sql/views.sql` |
+| 触发器 | 13 | 唯一 owner、先修无环、掌握度聚合、审计、序号校验 | schema + 迁移 |
+| 函数 | 12 | 多为 `SECURITY DEFINER`，只暴露必要权限 | schema + 迁移 |
+| 索引 | 65 | B-tree、部分唯一、GIN(`pg_trgm`)、HNSW(`vector`) | schema + 迁移 |
+| 迁移 | 基线 + 14 | 001–014 编号连续，记录于 `meta.schema_migrations` | `sql/migrations/` |
+| 数据库角色 | 2 | `ls_app`（仅 DML）/ `t2s_reader`（只读视图） | `sql/roles.sql` |
+| 验收项 | 43 | 约束、权限、事务、检索、Text2SQL | `scripts/verify.py` |
+
+### 6.2 功能与数据库对象的对应关系
+
+| 功能 | 关键表 / 视图 | 约束、触发器与索引 |
+| --- | --- | --- |
+| 导入与查重 | `import_batches`、`conversations`、`messages`、`sources` | 唯一键 `(source_id, external_id)`、内容哈希去重、单事务入库、`pg_advisory_xact_lock` |
+| 课程与成员 | `courses`、`course_members`、`conversation_tags` | 延迟约束触发器保证每门课恰好一个 owner；三级角色 |
+| 检索与阅读 | `messages`、`conversations` | `pg_trgm` GIN 支持中文子串；`vector(1536)` + HNSW；游标分页与索引键对齐 |
+| 批注与复习 | `annotations`、`review_items`、`review_logs` | FSRS 状态列；复习时 `SELECT … FOR UPDATE` 后回写并记事件 |
+| 统计与导出 | 聚合查询、物化视图实验 | 条件聚合、`generate_series` 补零、`DISTINCT ON` |
+| 知识先修图 | `tag_edges` | 递归 CTE 求闭包与最短深度；触发器校验同 owner 与无环 |
+| AI 学习 | `conversations.mode`、`knowledge_mastery`、`quiz_attempts` | 评分触发器按 `0.6×旧分 + 0.4×本次` 聚合掌握度 |
+| 审计与观测 | `audit_log`、`pg_stat_*` | `SECURITY DEFINER` 触发器只记元数据；白名单 `EXPLAIN` |
+| 权限与 Text2SQL | `t2s.v_my_*` | `security_barrier` 视图 + `t2s_reader` 只读角色 + 3 秒超时 |
+
+### 6.3 三个值得讲清楚的实现点
+
+1. **导入是一条事务**：来源、会话、消息、批次状态在同一事务内写入；重复导入由唯一键与内容哈希拦截，失败整体回滚，不会留下半个会话。
+2. **复习调度先锁行再算间隔**：`SELECT … FOR UPDATE` 锁住复习项后计算 FSRS 间隔并回写，同时写一条事件流水，重复提交不会重复推进。
+3. **AI 学习不自我引用**：理论答疑的上下文只取该课程已导入的对话（`platform <> 'learning_space'`），AI 会话永远不会成为自己的上下文，避免反馈循环。
+
+### 6.4 面向使用者的信息架构
+
+界面按「今天 → 课程 → 会话 → 复习 → 数据库」五条主线组织：今天页只放待归类、到期复习和“继续上次”三个动作；课程详情是学习中枢（资料、知识点、AI 学习、成员）；会话页把导入对话与 AI 学习分成两个 tab；数据库页集中 Text2SQL、统计与观测入口。配置型页面（导入记录、采集令牌、标签、AI 设置等）收进侧栏「更多」。
 
 ## 7. 关键 SQL
 
@@ -497,7 +279,7 @@ SELECT c.code, c.name,
 Text2SQL 的风险不在“生成得对不对”，而在“生成了危险语句怎么办”。本项目采用多层防护：
 
 1. **Prompt 约束**：只提供 `t2s` 视图与列、关系说明、少样本；要求输出 JSON，只生成单条 SELECT/WITH。
-2. **SQL 守卫（AST 优先）**：`sqlglot` 以 PostgreSQL 方言解析，要求恰好一条 SELECT/WITH/UNION；遍历语法树拒绝 DDL/DML、`SELECT INTO`、`FOR UPDATE` 锁、表函数与 `pg_*`/`lo_*`/`dblink` 等危险函数，表名必须在 15 个视图或 CTE 白名单中。随后保留 `sqlparse` 单语句拆分、注释禁用和关键字黑名单作为第二层，并在检查前屏蔽字符串字面量与引用标识符，避免把正文里的 `delete` 误判为语句。
+2. **SQL 守卫（AST 优先）**：`sqlglot` 以 PostgreSQL 方言解析，要求恰好一条 SELECT/WITH/UNION；遍历语法树拒绝 DDL/DML、`SELECT INTO`、`FOR UPDATE` 锁、表函数与 `pg_*`/`lo_*`/`dblink` 等危险函数，表名必须在 18 个只读视图或 CTE 白名单中。随后保留 `sqlparse` 单语句拆分、注释禁用和关键字黑名单作为第二层，并在检查前屏蔽字符串字面量与引用标识符，避免把正文里的 `delete` 误判为语句。
 3. **EXPLAIN 预检**：在只读事务内用 `t2s_reader` 执行 `EXPLAIN (FORMAT JSON)`，不实际取数；总代价超过 500000 或根节点估算行数超过 200000 时直接拒绝，阈值可用 `TEXT2SQL_MAX_COST` / `TEXT2SQL_MAX_EST_ROWS` 调整，预检本身有 1 秒超时。
 4. **行数包装**：`SELECT * FROM (<sql>) q LIMIT 201`，只返回前 200 行并标记截断。
 5. **只读角色**：`t2s_reader` 只能 SELECT `t2s` 视图；对 `app` schema 无任何权限；默认只读事务、3 秒语句超时、5 秒空闲事务超时、2 秒锁超时。
@@ -552,9 +334,9 @@ mock 只覆盖固定问法，Q18–Q30 的换问法、聚合与排名问题会�
 ### 10.1 自动化测试
 
 ```text
-204 unit tests
-130 integration tests
-334 total, all passed
+259 unit tests
+179 integration tests
+438 total, all passed
 ```
 
 - 单元：密码哈希/校验、CSRF、登录限流窗口与过期、会话签发时间、生产环境密钥守卫、Cookie 标志与安全响应头、FSRS 初始间隔/评分增长/遗忘与难度边界/保持率与上限、JSON/Markdown/裸文本与三种平台原生导出解析、字段校验、去重分类、Text2SQL AST 守卫（嵌套 DML、表函数、锁、字面量误伤）、EXPLAIN 预检、评测集加载/结果规范化/指标计算、RRF 融合、向量字面量/维度校验、整理建议的模式切换/标签清洗/摘要截断/Prompt 结构、mock 规则、MCP JSON-RPC 协议/工具过滤/输出格式、CLI 文档改写与输出、RLS 执行计划摘要、PWA 资产、MV3 扩展契约、引导/撤销/错误页/静态缓存与性能预算。
@@ -567,22 +349,22 @@ mock 只覆盖固定问法，Q18–Q30 的换问法、聚合与排名问题会�
 
 同一套检查在 GitHub Actions 中自动执行：`.github/workflows/ci.yml` 以 `pgvector/pgvector:pg16` 启动 PostgreSQL 服务，并用 `uv sync --frozen` 安装锁定依赖；随后运行 `uv lock --check`、Ruff、pyright、`init_db.py --reset`、`seed_demo.py`、`pytest` 与 `verify.py`。CI 显式关闭大模型调用（`TEXT2SQL_MODE=mock`、`EMBEDDING_MODE=off`、`SUGGEST_MODE=off`），保证离线可重复；测试 JUnit 与验收 JSON 作为构建产物上传，失败时也能回看证据。推送与 PR 都会触发，并用 concurrency 取消同一分支的旧任务。
 
-浏览器 E2E 使用 `@playwright/test`，配置见 `playwright.config.mjs`，用例在 `tests/e2e/app.spec.mjs`：匿名访问跳转登录、学生概览与会话、课程成员、会话阅读与 `Ctrl+K` 全局搜索、会话列表游标翻页与回退、粘贴预览不直接入库、Text2SQL 示例查询、只读成员 403 说明页、管理员观测与执行计划切换、390px 手机端无横向溢出且注册 manifest。每个用例收集控制台错误与页面异常（bob 的 403 资源错误单独放行），失败时保留 trace 与截图。CI 在验收之后安装 Chromium，启动 `uvicorn` 并轮询 `/healthz`，再执行 `npx playwright test`，JUnit 随构件上传；应用日志在失败时输出。
+浏览器 E2E 使用 `@playwright/test`，配置见 `playwright.config.mjs`，用例在 `tests/e2e/app.spec.mjs`（12 项）：匿名访问跳转登录、学生“今天”页与最近会话、课程成员与课程会话、会话阅读与 `Ctrl+K` 全局搜索、会话列表游标翻页与回退、粘贴预览不直接入库、Text2SQL 示例查询、只读成员 403 说明页、管理员观测与执行计划切换、390px 手机端无横向溢出且注册 manifest。每个用例收集控制台错误与页面异常（bob 的 403 资源错误单独放行），失败时保留 trace 与截图。CI 在验收之后安装 Chromium，启动 `uvicorn` 并轮询 `/healthz`，再执行 `npx playwright test`，JUnit 随构件上传；应用日志在失败时输出。
 
 统计的实时聚合与物化视图另做独立实验（`scripts/stats_experiment.py`）：在回滚事务内创建带唯一索引的 `mv_course_stats`，对比两者结果、计划与中位耗时；随后插入一条临时会话消息，确认物化视图保持旧值，`REFRESH` 后重新一致。本地演示库一次运行中，实时聚合 0.47 ms、物化视图 0.24 ms（约 2 倍），全量刷新 5.1 ms；演示规模下差距有限，但计划中消除了多表连接与去重聚合，数据增长后收益会更明显。CI 同样执行该实验并上传 JSON，事务结束后不残留实验对象。
 
 ### 10.2 端到端验收
 
-`scripts/verify.py` 在演示库上执行 42 项检查，所有写操作放在外层事务中，最后主动回滚：
+`scripts/verify.py` 在演示库上执行 43 项检查，所有写操作放在外层事务中，最后主动回滚：
 
 ```text
-结果：42/42 PASS，0 FAIL，耗时约 1–4 秒
+结果：43/43 PASS，0 FAIL，耗时约 1–4 秒
 报告：data/verification/report.json
 ```
 
 检查项包括：
 
-- 17 张表、15 个视图、主外键/唯一/检查约束、索引与 10 个触发器；标签唯一索引与数据一致性
+- 20 张表、18 个 `t2s` 视图、主外键/唯一/检查约束、65 个索引与 13 个触发器；标签唯一索引与数据一致性
 - 演示数据规模、密码哈希、角色边界
 - 重复导入 0 新增 / 84 跳过、损坏文件拒绝、ChatGPT/Qoder/DeepSeek 原生导出适配
 - 关键词检索、课程/标签筛选、上下文与批注内联、全局搜索隔离、pgvector 混合检索与管理员 0 结果
@@ -715,7 +497,7 @@ npx tauri build --bundles nsis
 | `extension/` | Chrome MV3 扩展、隐私说明与回退指引 |
 | `desktop/` | Tauri v2 个人版桌面壳：内置 PostgreSQL/sidecar 编排、托盘、局域网共享、`--smoke` 自检 |
 | `packaging/` | PostgreSQL 裁剪/源码构建、pgvector、sidecar 打包、资源汇总与体积报告 |
-| `scripts/verify.py` | 42 项端到端验收 |
+| `scripts/verify.py` | 43 项端到端验收 |
 | `scripts/rls_experiment.py` | 隔离对比实验 CLI 与 JSON 报告 |
 | `scripts/extension_smoke.mjs` | 扩展提取与发送契约冒烟 |
 | `docs/design.md` | 数据库设计详解 |
@@ -723,3 +505,265 @@ npx tauri build --bundles nsis
 | `docs/sql-showcase.md` | 关键 SQL 与结果 |
 | `docs/ai-collaboration.md` | AI 协作与方案分歧 |
 | `docs/demo-script.md` | 演示视频脚本 |
+
+## 附录 C：功能实现明细（含页面截图）
+
+### C.1 登录与概览
+
+![登录页](screenshots/00-login.png)
+
+登录使用 Session Cookie `ls_session`，密码以 PBKDF2-HMAC-SHA256（210,000 次迭代）存储；所有 POST 表单校验 CSRF token。登录后的“今天”页先给出待归类、到期复习与“继续上次”三个动作，再展示课程/会话/消息/待复习规模、最近会话与 8 个月活跃度。
+
+![学习概览](screenshots/01-dashboard.png)
+
+### C.2 课程与成员
+
+课程列表只显示当前用户作为成员加入的课程；详情页展示角色、成员、会话、标签和统计。owner 可以编辑课程、添加成员、调整角色；每门课必须恰好一个 owner。
+
+![课程列表](screenshots/02-courses.png)
+
+![课程详情](screenshots/03-course-detail.png)
+
+### C.3 检索与阅读
+
+会话列表支持关键词、课程、标签、日期范围筛选与游标分页；关键词命中标题或消息正文，列表展示命中片段、消息数、平台与标签。会话详情按 `seq_no` 展示消息，支持按发送者过滤、关键词高亮、内联批注、所属课程与标签编辑。
+
+消息正文与会话历史按 Markdown 渲染（标题、列表、表格、代码块、链接），导入的聊天记录与 AI 学习回答走同一套渲染：`markdown-it-py` 以 `html=False` 运行，正文中的原始 HTML 只会转义成文本，`javascript:` 链接不生成 `<a>`，外链统一 `target="_blank" rel="noopener noreferrer nofollow"`。离线快照在服务端预渲染 `content_html` 一并保存，断网阅读与在线一致。
+
+列表默认按“最近一条消息时间、会话 id”倒序排列，与索引顺序一致。首页用窗口函数一并取出总数，并把 `(时间, id)` 与总数编码成不透明游标；后续翻页使用行值比较 `(sort_at, id) < (…)` 取下一页，向前翻页则反转比较方向与排序后再倒回，避免深分页的 OFFSET 扫描。混合检索的排名来自查询期 RRF 分数，无法写成稳定的数据库排序键，因此按融合结果位置生成位置游标；非法游标一律回退首页，收藏/筛选参数在翻页链接中原样保留。
+
+配置向量模型后，关键词检索自动升级为混合检索：词法候选与向量候选分别排序，再用 RRF 融合成统一的会话排名；纯语义命中的会话会显示“语义相近”标记，搜索摘要处标注“混合检索”。未配置模型或嵌入调用失败时，页面标注“词法检索”，结果不受影响。验收时用本地嵌入桩验证了完整 UI 路径：补齐 64/420 条向量、混合检索徽标、5 条纯语义命中，以及默认无 Key 时的词法退化。
+
+![会话列表](screenshots/04-conversations.png)
+
+![会话详情](screenshots/05-conversation-detail.png)
+
+### C.4 导入流水线
+
+导入页支持 JSON 与 Markdown，单文件 ≤ 5 MB、≤ 2000 条消息。上传后先解析并写入 `import_batches`，生成 30 分钟有效的预览；预览页展示会话数、消息数、新增/可更新/完全重复分类，并允许逐会话选择与课程映射。
+
+“本地工具”入口直接读取本机已安装的 Codex CLI（`~/.codex/sessions/**/*.jsonl`）、opencode（SQLite `opencode.db`，以 `mode=ro` + `query_only` 打开）与 Qoder CLI（`~/.qoder-cn/projects/<项目>/<会话>.jsonl`）的会话列表，按更新时间排序并标注是否已导入。用户勾选后，服务端按实时列表校验会话 ID、只提取用户/助手文本（跳过工具调用、思考过程、命令输出、文件内容与子代理记录），再生成与文件导入完全相同的预览批次，因此查重、课程映射、单事务入库与失败回滚全部复用。该功能默认仅在桌面个人模式开启，服务器部署需显式设置 `LS_HARNESS_IMPORT=1`。
+
+![导入页](screenshots/07-imports.png)
+
+![导入预览](screenshots/08-import-preview.png)
+
+确认入库在一个事务内完成：锁批次、按来源加 advisory lock、upsert 来源、按 `(source_id, external_id)` 合并会话、按 `(conversation_id, seq_no)` 跳过重复消息、get-or-create 标签、写关联；成功后清空 payload 并标记 imported。任一步失败整体回滚，批次标记 failed。
+
+重复导入 `qoder_ml.json` 的验收结果：新增 0 会话、0 消息，跳过 84 条消息；`broken.json` 被拒绝并返回 8 条校验错误。
+
+### C.5 批注与复习
+
+批注支持笔记、疑问、纠错、总结四类；可以标记解决、编辑、删除，或加入复习队列。复习队列按到期日排序，展示批注内容、原消息片段、课程和状态。打卡时按「重来 / 困难 / 良好 / 容易」四档评分，由 FSRS 风格调度器根据稳定性、难度与距上次复习的天数计算下次间隔：新卡片四档初始间隔约为 1 / 1 / 2 / 8 天，回忆成功会增长稳定性，重来则缩短间隔并累加遗忘次数；间隔上限 365 天，也可以标记掌握或重置。`REVIEW_ALGORITHM=simple` 可回退到旧的间隔翻倍，便于对照；评分、算法、间隔与到期日都写入 `review_logs`，离线打卡统一按「良好」补交。
+
+![批注](screenshots/09-annotations.png)
+
+![复习队列](screenshots/10-reviews.png)
+
+### C.6 统计与导出
+
+统计页实时聚合：概览卡片、课程排名（消息数）、8 个月活跃度（补零）、标签 Top12、批注类型与解决率、复习状态与到期、重复内容检测。所有计数实时 `COUNT`，不保存冗余计数列。
+
+![统计](screenshots/11-stats.png)
+
+导出包括：
+
+- 统计 CSV：UTF-8 BOM，列 `section,item,metric,value`，Excel 直接打开不乱码。
+- 单会话 Markdown：标题、课程、平台、账号、标签、消息、内联批注，含模拟数据声明。
+- 个人全量 zip：只打包本人来源的会话 Markdown、批注 CSV、复习 CSV 与 manifest 计数，文件名带用户名与日期；共享课程中他人的消息与批注不会进入压缩包，管理员账户不提供该入口。
+
+数据库侧另提供 `scripts/backup.py`：调用 `pg_dump --format=custom` 生成可恢复的 `.dump`，默认保留最近 10 份；恢复使用 `pg_restore --clean --if-exists`，且只允许写入 `*_test` 库，需要覆盖其他库时必须显式 `--force`，避免误伤演示库。
+
+### C.7 Text2SQL
+
+Text2SQL 页面提供示例问题、结果表格、生成的 SQL、解释和最近查询历史。默认无 API Key 时使用本地规则 mock，界面明确标注“本地规则模式（未配置大模型 Key）”；配置 `LLM_API_KEY` 后走 OpenAI 兼容接口。
+
+![Text2SQL 结果](screenshots/13-text2sql-result.png)
+
+![Text2SQL 历史](screenshots/13b-text2sql-history.png)
+
+### C.8 管理与越权
+
+管理员只看到用户管理与系统聚合统计，不能进入课程/会话页面。管理页新增只读的审计时间线：可按对象与动作筛选，展示操作者、主键与变更列名；审计表对应用角色只读，消息与批注表未开启审计，因此管理员无法借此读取学习内容。bob 作为数据库课程 viewer，访问课程编辑页返回 403。错误页会说明可能原因，并提供“看看我参与的课程”“回到概览”“返回上一页”等恢复入口。
+
+![管理员](screenshots/14-admin.png)
+
+![管理员审计](screenshots/14b-admin-audit.png)
+
+![越权 403](screenshots/15-permission-denied.png)
+
+### C.9 采集闭环与体验
+
+除了统一 JSON / Markdown 文件导入，系统提供六条更低摩擦的采集路径：
+
+1. **平台原生导出适配**：ChatGPT `conversations.json` 沿 `current_node` 还原主线并转换 UTC 时间；Qoder `sessions` 导出做字段别名映射；DeepSeek Markdown 识别 `### User/Assistant` 与英文元信息。适配层只做归一，之后复用同一套解析、校验与入库逻辑。
+2. **采集令牌 + Bearer API**：`/tokens` 创建的令牌明文只显示一次，服务端仅存 SHA-256；令牌默认 `{read,ingest}`，MCP 写批注需显式勾选 `annotate`；`POST /api/ingest` 按 `course_code` 自动归课，每令牌每分钟 60 次固定窗口限流，可随时撤销。
+3. **MV3 浏览器扩展**：`extension/` 固定权限只有 `activeTab` / `storage`，仅当用户点击「发送到学习空间」时读取当前会话并调用 `/api/ingest`；令牌保存在本机浏览器，不写入网页。
+4. **PWA Share Target**：手机从任意 App 分享文本/链接，解析结果进入 `import_batches` 预览。
+5. **裸文本粘贴**：直接粘贴 `我：… / 助手：…` 对话，自动识别角色、时间与课程/标签。
+6. **本地工具直读**：桌面模式下的“本地工具”向导读取 Codex CLI / opencode / Qoder CLI 的会话列表，勾选即生成预览；只读访问、只取对话文本，会话 ID 必须命中实时列表。
+
+所有路径最终都走同一套预览与单事务入库流程；未指定课程的会话进入收件箱，可批量归入课程。
+
+- 导入向导固定为“选择 → 预览 → 结果”三步，支持拖放上传与粘贴双入口。
+- 收件箱只允许移动本人且当前未归类的会话，避免编辑者误动共享课程数据。
+- 删除批注、复习项或标签后提供 5 秒撤销；离开页面时兜底提交，避免“看起来删了其实没删”。
+- 登录页演示账号可一键进入；新账号概览给出建课、导入、收件箱三步引导。
+- 静态资源使用 GZip 与版本化长缓存，首屏 JS 约 8KB。
+
+![采集令牌](screenshots/22-tokens.png)
+
+![平台原生导出预览](screenshots/26-platform-import.png)
+
+![浏览器扩展](screenshots/21-extension-popup.png)
+
+![收件箱](screenshots/17-inbox.png)
+
+![分享预览](screenshots/18-share.png)
+
+![导入结果](screenshots/19-import-result.png)
+
+![粘贴导入](screenshots/20-import-paste.png)
+
+### C.10 全局搜索与离线学习
+
+全局搜索同时检索会话标题、消息正文、本人批注、课程与标签，支持 `/` 与 `Ctrl/Cmd+K` 唤起、最近搜索与最近访问；结果按类型分组并高亮关键词。会话快照可保存到浏览器 IndexedDB，离线页独立于服务端渲染，支持阅读、搜索已保存会话、缓存复习队列、暂存批注草稿与复习打卡；恢复联网后按客户端事件 ID 幂等提交。
+
+![全局搜索](screenshots/23-search.png)
+
+![搜索快捷弹窗](screenshots/23b-search-dialog.png)
+
+![离线已保存会话](screenshots/24-offline-saved.png)
+
+![离线阅读](screenshots/24b-offline-reader.png)
+
+![离线复习](screenshots/25-offline-review.png)
+
+### C.11 整理建议（AI 标签与摘要）
+
+配置 `LLM_API_KEY` 后，会话详情页的“归类与标签”面板会出现「生成 AI 建议」按钮。点击后服务端读取该会话前 40 条消息（每条最多 800 字、总计 6000 字），调用 OpenAI 兼容接口，要求返回 `{summary, tags}`。服务端复用用户已有同名标签、去重并限制为 3 个标签，摘要清洗后限制 500 字；结果只回填页面表单，用户检查并点击「保存归类与摘要」后才会落库。未配置 Key 或 `SUGGEST_MODE=off` 时按钮隐藏，课程、标签与摘要仍可手动填写。
+
+保存沿用原归类事务：新标签通过 `ON CONFLICT (owner_id, name)` 去重；摘要保存为该用户在此会话的最新“总结”批注（`kind='summary'`），重复保存执行 UPDATE，留空则 DELETE。这样不需要新增表，也不会产生多条重复摘要。viewer 调用接口会得到 403，管理员没有入口。
+
+验收使用本地 LLM 桩验证了完整链路：按钮出现 → 建议填入摘要与标签 → 保存 → 页面显示“总结”批注与新标签；另在无 Key 实例上确认按钮不渲染、表单可用。`verify.ai.organize` 在演示库事务中覆盖标签幂等写入、摘要唯一更新与 viewer 越权拦截。
+
+### C.12 知识先修图
+
+标签不仅用于筛选，还可以表达“先学什么、后学什么”。`/tags/graph` 把当前用户的标签组织成有向无环图：一条 `from_tag_id → to_tag_id` 的边表示前者是后者的先修知识。演示数据里有 32 条边，覆盖 SQL→索引→B+树、事务→隔离级别、进程→线程、TCP→握手等链路。
+
+3 个设计要点：
+
+1. **环由数据库拦截**。`tag_edges` 上的 BEFORE 触发器先检查两端标签属于同一用户，再用从 `to_tag_id` 出发的递归 CTE 判断 `from_tag_id` 是否已可达；若可达则抛 `check_violation`，服务层再翻译成可读提示。这样即使绕过页面直接写库，也得到同一约束。
+2. **递归闭包放在视图里**。`t2s.v_my_tag_prerequisites` 用 `WITH RECURSIVE` 先锁定当前用户的标签集合，再逐层展开先修链，并用 `DISTINCT ON` 只保留每个标签的最短深度。页面上的“完整先修链（含间接）”和 Text2SQL 的“哪些标签有三层以上先修”都读这个视图。
+3. **布局在应用层做**。服务层按最长路径给节点分层，同层纵向排列，用三次贝塞尔曲线画边；随后把连通分量按“出现次数最多的课程”合并成课程卡片，孤立标签单独列出。这样页面不会变成一张巨大的全屏图，而是六张可读的课程子图。
+
+| 验证项 | 结果 |
+| --- | --- |
+| 先修边 / 连通分量 | 32 条 / 6 组 |
+| “最短路径”的完整先修链 | 图（深度 1）→ 最短路径（深度 2） |
+| 试图添加 最短路径→图 | 被触发器拒绝（成环） |
+| 添加 BFS→Dijkstra 后闭包 | Dijkstra 新增一层，删除后恢复 |
+
+![知识先修图](screenshots/27-tag-graph.png)
+
+选中标签后，右侧（窄屏为下方）会显示直接先修、递归先修链、解锁的后续标签和关联会话，见 [detail 截图](screenshots/27b-tag-graph-detail.png)。`verify.graph.prerequisites` 在演示库事务中覆盖闭包、防环与增删。管理员没有该页面入口；所有查询天然按属主过滤。
+
+### C.13 命令行客户端
+
+`app/cli.py` 提供两个子命令，复用现有 JSON API，不复制业务逻辑：
+
+```bash
+export LS_BASE_URL=http://127.0.0.1:8000
+export LS_TOKEN=ls_xxxxxxxx
+
+ls search "隔离级别" --limit 5
+ls import data/samples/qoder_db.json --course-code DB
+```
+
+- `ls search` 调用 `GET /api/search?q=...`。该接口与浏览器会话分离，使用 `Authorization: Bearer` 采集令牌，因此脚本和外部只读客户端不需要 Cookie/CSRF；管理员会被拒绝，关键词为空返回 400，结果仍按“本人来源或共享课程成员”过滤。
+- `ls import` 读取统一 JSON，先做本地形状检查，再调用 `POST /api/ingest`。`--course-code` 会覆盖每个会话的课程编号，`--platform` 覆盖来源平台；服务端继续复用预览、查重与单事务确认，重复导入返回新增 0 而不是重复写入。
+- 两个命令都支持 `--json`，便于管道处理；默认输出是简洁的中文摘要。令牌可放在 `LS_TOKEN`，避免出现在命令历史里；CLI 不会打印令牌。
+
+Markdown 导入仍需走网站上传页，因为 CLI 只发送统一 JSON，避免在客户端再维护一套解析规则。`tests/unit/test_cli.py` 覆盖文档改写与输出格式，`tests/integration/test_api_search.py` 覆盖令牌搜索的可见范围、管理员拒绝与空查询。
+
+### C.14 MCP 工具接口
+
+`app/mcp_server.py` 通过 stdio 暴露 JSON-RPC 2.0（MCP `2024-11-05`），让 Claude Desktop、Cursor 等客户端把学习空间当作工具使用。服务不直接连接数据库，而是以 `LS_TOKEN` 调用本机 Bearer API，因此沿用同一套权限过滤、限流与审计边界。
+
+- 工具：`search`、`get_conversation`、`list_due_reviews` 为只读；`add_annotation` 为唯一写工具，只能新增批注，不能修改或删除已有批注。
+- 作用域：迁移 006 给 `app.api_tokens` 增加 `scopes text[]`，默认 `{read,ingest}`，允许值为 `read` / `ingest` / `annotate`；`require_scope` 在服务端逐端点校验，页面创建令牌时需显式勾选才会写入 `annotate`。
+- 端点：`/api/mcp/me` 返回作用域，客户端据此隐藏无权工具；`/api/mcp/search`、`/api/mcp/conversations/{id}`、`/api/mcp/reviews/due`、`/api/mcp/annotations` 分别对应四个工具。管理员在令牌层即被拒绝，MCP 端点也会再次检查。
+- 协议：支持 `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call` 与批量请求；JSON 解析失败、未知方法与参数错误分别返回标准 JSON-RPC 错误码，工具执行失败以 `isError` 结果返回，便于模型自行修正。
+
+```json
+{
+  "mcpServers": {
+    "learning-space": {
+      "command": "C:/path/to/learning-space/.venv/Scripts/python.exe",
+      "args": ["-m", "app.mcp_server"],
+      "env": {
+        "LS_BASE_URL": "http://127.0.0.1:8000",
+        "LS_TOKEN": "ls_你的令牌"
+      }
+    }
+  }
+}
+```
+
+`tests/unit/test_mcp_server.py` 覆盖工具过滤、输入校验、结果格式、JSON-RPC 错误与批量请求；`tests/integration/test_mcp_api.py` 覆盖作用域拒绝、会话/批注可见范围、到期复习与幂等写入。
+
+### C.15 RLS 与 security_barrier 视图对比实验
+
+`app/services/rls_experiment.py` 在 `force_rollback` 事务内创建随机 schema 与 NOLOGIN 探针角色，克隆 `sources`、`course_members` 和两张 `conversations`（一张普通表、一张启用 `FORCE ROW LEVEL SECURITY` 的策略表），用三种方式读取“当前用户可见的会话”：现有 `t2s.v_my_conversations`、应用层显式 WHERE、基表 RLS；三者都从 `app.user_id` GUC 取当前用户。事务结束时 schema、角色与克隆表全部回滚。
+
+在演示库上（alice 30 个可见会话、bob 12 个）结果为：
+
+| 方式 | alice | bob | 计划形状 | 未设置 GUC |
+| --- | --- | --- | --- | --- |
+| `t2s.v_my_conversations` | 30 | 12 | 每次出现 `Subquery Scan`，过滤器被 barrier 包裹 | 0 行 |
+| 应用层 WHERE | 30 | 12 | 直接出现 GUC 比较与 hashed SubPlan | — |
+| RLS 策略 | 30 | 12 | 与 WHERE 计划相同，策略谓词被内联到基表扫描 | 0 行 |
+
+三种方式行集合完全一致。视图方案的 `security_barrier` 阻止谓词下推到基表，便于把权限规则封装在一个对象里；RLS 方案的计划与应用层 WHERE 基本相同，说明它不会额外引入一层执行节点，但需要为每张表维护策略，且表属主与超级用户默认绕过，必须配合 `FORCE ROW LEVEL SECURITY` 与独立运行角色。演示数据量小，执行时间均在 1 ms 以下、噪声较大，因此报告以计划形状而非耗时作为主要证据。现有个人场景继续使用“只读角色 + `security_barrier` 视图”；RLS 实验用于答辩时展示另一种数据库层隔离方案的代价与收益。
+
+运行 `scripts/rls_experiment.py` 会输出摘要并写入 `data/verification/rls-experiment.json`；`verify.py` 的 `db.rls` 检查确认两种用户的行集合一致、GUC 未设置时返回 0 行，且实验对象全部回滚。
+
+### C.16 审计历史与通用触发器
+
+`sql/migrations/007_add_audit_log.sql` 新增 `app.audit_log` 与通用触发器函数 `app.audit_row_change()`。只有 `courses`、`course_members`、`users` 三张管理型表开启审计；`messages`、`annotations`、`review_items` 等学习内容表刻意不开启，避免管理员页面成为读取正文或批注的旁路。
+
+每次增删改写入一行：`actor_user_id`（来自事务内 GUC `app.actor_user_id`，未设置记为系统）、`table_name`、`action`、`row_pk`（JSONB，课程/用户为 `{id}`，成员为 `{course_id, user_id}`）与 `changed_columns`（列名数组）。触发器用 `to_jsonb(OLD/NEW)` 做键级比较得到变更列，不保存任何字段值；`password_hash` 即使变更也不会出现在列名中。课程服务与管理员启停操作在各自事务内调用 `set_actor()`，因此审计与业务写入同成同败。
+
+权限边界：`ls_app` 对 `audit_log` 只有 `SELECT`，没有 `INSERT/UPDATE/DELETE/TRUNCATE`；写入由 `SECURITY DEFINER` 触发器完成。清理函数 `app.prune_audit_log(retain_days)` 同样以属主身份执行，只允许清理至少 90 天前的记录，并对应用角色单独授权，`PUBLIC` 无执行权限。管理页 `/admin` 的时间线支持按对象/动作筛选，底部按钮手动清理 90 天前记录；页面只展示元数据，不渲染正文或批注内容。
+
+演示库种子数据留下 15 条系统/课程创建事件（3 个用户、5 门课程、7 条成员关系），用于说明审计链路。`verify.py` 的 `db.audit` 检查在一次课程更新中确认操作者、主键与 `changed_columns = ['description']` 被记录，同时断言应用角色对审计表没有写权限。
+
+### C.17 数据库观测页
+
+`/admin/observability` 只对系统管理员开放，数据全部来自 PostgreSQL 统计视图，不读取 `app.messages`、`annotations` 或 `review_items` 的正文：
+
+- 概览：`pg_database_size`、`pg_stat_database` 的缓存命中率、连接数、事务提交/回滚、临时文件与死锁。
+- I/O：`pg_stat_io` 按 `backend_type` 聚合读写、扩展、命中、驱逐与 fsync。
+- 表访问与膨胀：`pg_stat_user_tables` 的顺扫/索引扫描、活元组/死元组、变更计数与总大小。
+- 索引使用：`pg_stat_user_indexes` 的扫描次数、读取元组与索引大小，按“最不受欢迎”排序，辅助发现冗余索引。
+- 慢查询：可选 `pg_stat_statements`，按平均执行时间排序，只显示归一化语句（不含参数值），并过滤掉 `pg_stat_statements`、`EXPLAIN` 自身与工具类语句。
+- 执行计划：只接受 4 个白名单键（消息关键词检索、会话列表、到期复习、课程聚合），用 `EXPLAIN (FORMAT JSON)` 估算，不实际执行；页面把计划树拍平成“节点/关系/代价/估算行/条件”表格。
+
+安全边界是“可观测但不可自由查询”：页面没有 SQL 输入框，管理员不能借它读取他人消息；慢查询即使包含字面量也已在数据库侧归一化。迁移 008 在扩展可用时条件创建 `pg_stat_statements` 并给 `ls_app` 授予 `pg_read_all_stats`；若容器未预加载该库，页面显示降级说明，I/O、表访问、索引与执行计划仍可用。`verify.py` 的 `db.observability` 检查覆盖库大小、缓存率、I/O 行、消息表统计、索引统计、计划根节点、扩展安装状态与慢查询可用性。
+
+![数据库观测](screenshots/28-observability.png)
+
+### C.18 桌面个人模式（Tauri v2，可选）
+
+同一套站点可以打成“装好即用”的桌面应用：每个用户的数据只保存在本机，不需要服务器、Docker 或本机 Python。安装包内置裁剪后的 PostgreSQL 16（含 `pg_trgm`、`pgvector`）与 PyInstaller onedir sidecar，Rust 壳负责进程编排：
+
+- 首次启动：读取/生成 `config.json` 与 `.env`（随机 `SESSION_SECRET` 及 `postgres`/`ls_app`/`t2s_reader` 密码），执行 `initdb --locale=C --encoding=UTF8`，写入受管 `postgresql.conf` 块（`listen_addresses='127.0.0.1'`、`max_connections=20`、`shared_buffers=128MB`）后 `pg_ctl start`。
+- `ls-server bootstrap` 建主库、schema、迁移、视图与角色，迁移前自动 `pg_dump` 备份；随后 `ls-server serve`，轮询 `/healthz` 返回 200 后打开页面。首次进入 `/setup` 创建本地管理员账号（直接设为 admin）。个人模式下这个账号同时是本机学习者，侧边栏保留“管理”和“学习”两组入口；演示模式的管理员仍只看聚合数据，两种模式的边界由 `LS_DESKTOP_MODE` 区分。
+- 数据目录：Windows `%LOCALAPPDATA%\com.learningspace.desktop`，macOS `~/Library/Application Support/com.learningspace.desktop`；备份保留 7 份，卸载默认保留数据。
+- 托盘“手机访问…”把 sidecar 以 `--host 0.0.0.0` 重启并显示 LAN URL 与二维码；多网卡时列出候选地址（默认路由、真实网卡优先，虚拟机/VPN 标为虚拟）并可手动切换。关闭开关立即恢复 `127.0.0.1`。PostgreSQL 始终只监听回环地址，局域网是明文 HTTP，仅限可信 Wi-Fi。
+- 分享窗口提供只读网络诊断：本机与局域网地址探测、网络位置、监听端口、防火墙状态，以及防火墙放行、AP 隔离等提示和可复制命令；不自动改系统设置、不提权。`/healthz` 暴露 `bind_host` 供手机自检。
+- 安装目录或用户名含中文时，不会把非 ASCII 路径直接交给 PostgreSQL：数据目录与安装目录各经一个 `subst` 盘符转发（Windows 版 PG 用 ANSI 代码页解析 junction 目标，junction 在英文系统上会失效）。
+- 桌面模式是唯一的明文 HTTP 例外（`LS_DESKTOP_MODE=1` 且 `LS_ALLOW_INSECURE_HTTP=1` 才关闭 Secure Cookie 与 HSTS）；普通生产部署仍强制 Secure/HSTS。
+
+本机实测（Windows 11 x64）：0.3.0 安装后资源约 105 MiB，NSIS 安装包 36.9 MiB；构建内 `--smoke`（initdb → 迁移 → 启动服务 → `/healthz` → 备份 → 停止）7–8 s（安装后首次启动 12–17 s、热启动 3.5 s 为 0.2.0 实测，流程未变）；开启局域网后 `http://10.47.125.30:8765/` 可登录，`55432` 从局域网不可达，关闭开关后立即失效；安装到含中文的目录、`LS_HOME` 也为中文时 smoke 通过。macOS（Apple Silicon）由 CI 构建 DMG（0.3.0 为 47.1 MiB）并执行 `.app` 内 smoke，尚未人工验收。完整构建、目录结构、体积预算与安全边界见 [desktop-packaging.md](desktop-packaging.md)。
+

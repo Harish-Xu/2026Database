@@ -184,7 +184,7 @@ SELECT count(*) FROM pg_tables WHERE schemaname = 'app';
 >
 > 同一个 `t2s.v_my_course_stats`，设置 `app.user_id = alice` 看到 5 门课，设置成 bob 只看到 2 门：数据库课程 viewer、操作系统课程 editor。过滤在视图内部完成，不依赖前端拼 WHERE。
 >
-> Text2SQL 用 `t2s_reader` 执行，它对 `app` schema 没有权限，只能读 15 个 `t2s` 视图，所以模型即使生成越权 SQL 也拿不到别人的数据。我们还做了 RLS 对比实验，用同一规则验证数据库层过滤。
+> Text2SQL 用 `t2s_reader` 执行，它对 `app` schema 没有权限，只能读 18 个 `t2s` 视图，所以模型即使生成越权 SQL 也拿不到别人的数据。我们还做了 RLS 对比实验，用同一规则验证数据库层过滤。
 >
 > 管理员只看到聚合计数和结构变更审计，不读取会话正文；直接访问个人会话页同样 403。
 
