@@ -1,9 +1,9 @@
 # 项目交接：Learning Space（下一个对话先读这里）
 
 > 更新时间：2026-12-01
-> 当前基线：`v0.7.0`（tag `c6bc09b`，Windows NSIS / macOS DMG 已发布）；27 张表、22 个视图、21 个触发器、83 个索引、454 个 pytest、44/44 验收
+> 当前基线：`v0.8.0`（tag `83a8244`，Windows NSIS / macOS DMG 已发布）；27 张表、22 个视图、21 个触发器、83 个索引、454 个 pytest、44/44 验收
 > 远程：`https://github.com/ycl-berserk/2026Database`
-> 工作区：`main` 与 `origin/main` 同步；v0.6.0 发布群组共享、课程级知识点、两类对话与局域网部署；v0.6.1 修复 Docker 镜像依赖；v0.7.0 增加组内掌握度看板与服务器运营脚本。
+> 工作区：`main` 与 `origin/main` 同步；v0.6.0 发布群组共享、课程级知识点、两类对话与局域网部署；v0.6.1 修复 Docker 镜像依赖；v0.7.0 增加组内掌握度看板与服务器运营脚本；v0.8.0 做信息架构去重。
 >
 > 给下一个对话的建议顺序：**本文件 → `README.md` 第一节「数据库设计」 → `docs/report.md` → `docs/demo-script.md` → `docs/design.md`**。涉及具体任务时再读对应代码。
 
