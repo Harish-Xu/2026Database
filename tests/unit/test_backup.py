@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import subprocess
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -59,3 +61,54 @@ def test_restore_only_targets_test_database_without_force():
     with pytest.raises(ValueError):
         assert_restore_target("learning_space", force=False)
     assert_restore_target("learning_space", force=True)
+
+
+def test_failed_dump_leaves_no_partial_file(monkeypatch, tmp_path):
+    from app import desktop
+
+    def fake_run(command, **_kwargs):
+        Path(command[-1]).write_bytes(b"partial dump")
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(desktop.subprocess, "run", fake_run)
+    monkeypatch.setattr(desktop, "_pg_tool", lambda name, pg_bin: "pg_dump")
+    backups = tmp_path / "backups"
+
+    with pytest.raises(RuntimeError, match="pg_dump 执行失败"):
+        desktop.run_backup(URL, backups)
+
+    assert list(backups.iterdir()) == []
+    assert desktop.backup_due(backups) is True
+
+
+def test_empty_dump_is_not_accepted(monkeypatch, tmp_path):
+    from app import desktop
+
+    def fake_run(command, **_kwargs):
+        Path(command[-1]).write_bytes(b"")
+
+    monkeypatch.setattr(desktop.subprocess, "run", fake_run)
+    monkeypatch.setattr(desktop, "_pg_tool", lambda name, pg_bin: "pg_dump")
+    backups = tmp_path / "backups"
+
+    with pytest.raises(RuntimeError, match="未生成有效备份"):
+        desktop.run_backup(URL, backups)
+
+    assert list(backups.iterdir()) == []
+
+
+def test_successful_dump_is_renamed_atomically(monkeypatch, tmp_path):
+    from app import desktop
+
+    def fake_run(command, **_kwargs):
+        Path(command[-1]).write_bytes(b"complete dump")
+
+    monkeypatch.setattr(desktop.subprocess, "run", fake_run)
+    monkeypatch.setattr(desktop, "_pg_tool", lambda name, pg_bin: "pg_dump")
+    backups = tmp_path / "backups"
+
+    output = desktop.run_backup(URL, backups)
+
+    assert output.read_bytes() == b"complete dump"
+    assert [path.name for path in backups.iterdir()] == [output.name]
+    assert desktop.backup_due(backups) is False

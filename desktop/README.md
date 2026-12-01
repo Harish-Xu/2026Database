@@ -100,9 +100,13 @@ macOS 上需要先构建 app 再打 DMG（让 ad-hoc 签名覆盖嵌套二进制
 cd desktop
 npx tauri build --bundles app --target aarch64-apple-darwin
 APP="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Learning Space.app"
-find "$APP" -type f \( -perm -111 -o -name '*.dylib' -o -name '*.so' \) -print0 |
-  while IFS= read -r -d '' f; do codesign --force --sign - "$f"; done
-codesign --force --sign - "$APP"
+# PostgreSQL 资源已由 packaging/build.py 逐个签名；这里再签一次，
+# 避免旧缓存或复制过程留下无效签名（macOS 26 会直接杀掉 initdb）。
+find "$APP/Contents/Resources/resources/pgsql" -type f \
+  \( -perm -111 -o -name '*.dylib' -o -name '*.so' \) -print0 |
+  while IFS= read -r -d '' f; do codesign --force --sign - --timestamp=none "$f"; done
+codesign --force --deep --sign - --timestamp=none "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
 hdiutil create -volname "Learning Space" -srcfolder "$APP" -ov -format UDZO Learning\ Space.dmg
 ```
 

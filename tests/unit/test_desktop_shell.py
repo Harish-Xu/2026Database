@@ -44,6 +44,20 @@ def test_desktop_frame_only_draws_titlebar_on_macos_tauri():
     assert "html.is-desktop.is-macos .app-shell { padding-top: 30px; }" in css
     assert "html.is-desktop.is-macos .sidebar { top: 30px;" in css
 
+    capabilities = {
+        path.stem: json.loads(_read(path))
+        for path in (TAURI / "capabilities").glob("*.json")
+    }
+    assert "core:window:allow-start-dragging" in capabilities["default"]["permissions"]
+    remote = capabilities["main-remote"]
+    assert remote["windows"] == ["main"]
+    assert remote["permissions"] == ["core:window:allow-start-dragging"]
+    assert "http://127.0.0.1:*" in remote["remote"]["urls"]
+
+    shell = _read(TAURI / "src" / "lib.rs")
+    assert "show_menu_on_left_click(false)" not in shell
+    assert "RunEvent::Reopen" in shell
+
 
 def test_macos_overlay_keeps_traffic_lights_in_default_position():
     mac = _windows(TAURI / "tauri.macos.conf.json")

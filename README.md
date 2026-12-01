@@ -240,7 +240,7 @@ ls import data/samples/qoder_db.json --course-code DB --json
 .venv/Scripts/python.exe scripts/migrate.py
 .venv/Scripts/python.exe scripts/migrate.py --check
 
-# 全量测试（247 单元 + 176 集成，共 423 项）；集成测试需先初始化测试库
+# 全量测试（250 单元 + 176 集成，共 426 项）；集成测试需先初始化测试库
 .venv/Scripts/python.exe -m pytest
 
 # 静态检查与提交钩子（uv sync 已安装 Ruff / pyright / pre-commit）
@@ -278,7 +278,7 @@ uv run pre-commit run --all-files
 npm install
 npx playwright install chromium
 
-# 页面 E2E（12 项断言用例，需要先启动网站；默认 http://127.0.0.1:8000）
+# 页面 E2E（13 项断言用例，需要先启动网站；默认 http://127.0.0.1:8000）
 npm run e2e
 # 或指定地址：BASE_URL=http://127.0.0.1:8000 npm run e2e
 
@@ -289,7 +289,7 @@ node scripts/screenshots.mjs
 node scripts/extension_smoke.mjs
 ```
 
-> CI 在 GitHub Actions 上用 `pgvector/pgvector:pg16` 服务跑同一套初始化、423 项测试、43 项验收与 12 项 Playwright E2E，结果作为构建产物上传；配置见 [.github/workflows/ci.yml](.github/workflows/ci.yml)。
+> CI 在 GitHub Actions 上用 `pgvector/pgvector:pg16` 服务跑同一套初始化、426 项测试、43 项验收与 13 项 Playwright E2E，结果作为构建产物上传；配置见 [.github/workflows/ci.yml](.github/workflows/ci.yml)。
 
 ## 目录结构
 

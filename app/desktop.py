@@ -222,11 +222,20 @@ def run_backup(
 
     directory.mkdir(parents=True, exist_ok=True)
     output = directory / dump_filename()
-    command = build_pg_dump_command(url, output, _pg_tool("pg_dump", pg_bin))
+    partial = output.with_name(output.name + ".partial")
+    command = build_pg_dump_command(url, partial, _pg_tool("pg_dump", pg_bin))
     try:
         subprocess.run(command, env=_pg_env(url), check=True)
     except subprocess.CalledProcessError as exc:
+        partial.unlink(missing_ok=True)
         raise RuntimeError(f"pg_dump 执行失败，退出码 {exc.returncode}") from exc
+    except OSError as exc:
+        partial.unlink(missing_ok=True)
+        raise RuntimeError(f"无法执行 pg_dump：{exc}") from exc
+    if not partial.exists() or partial.stat().st_size == 0:
+        partial.unlink(missing_ok=True)
+        raise RuntimeError("pg_dump 未生成有效备份")
+    os.replace(partial, output)
     if keep > 0:
         dumps = sorted(
             directory.glob("learning-space-*.dump"),
