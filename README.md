@@ -4,11 +4,11 @@
 
 《数据库系统概论》大作业 · 选题 2：把与大模型的聊天记录变成可检索、可批注、可复习的课程资料库。
 
-技术上是一个 **PostgreSQL 16 + pgvector 的完整数据库应用**：27 张表、22 个只读权限视图、21 个触发器、22 个函数、83 个索引、基线 + 15 个编号迁移，配套 AST 守卫 + 只读角色的 Text2SQL。上层是 FastAPI + Jinja2 服务端渲染，全部手写参数化 SQL，不使用 ORM。
+技术上是一个 **PostgreSQL 16 + pgvector 的完整数据库应用**：27 张表、23 个只读权限视图、21 个触发器、22 个函数、83 个索引、基线 + 15 个编号迁移，配套 AST 守卫 + 只读角色的 Text2SQL。上层是 FastAPI + Jinja2 服务端渲染，全部手写参数化 SQL，不使用 ORM。
 
 > 演示数据全部是围绕课程知识点生成的模拟聊天记录，不含真实个人信息。
 
-**规模**：454 项 pytest（262 单元 + 192 集成）· 44/44 数据库验收 · 15 项 Playwright E2E · 演示库 30 个会话 / 420 条消息
+**规模**：460 项 pytest（263 单元 + 197 集成）· 44/44 数据库验收 · 15 项 Playwright E2E · 演示库 30 个会话 / 420 条消息
 
 ---
 
@@ -17,7 +17,7 @@
 | 对象 | 数量 | 位置 |
 | --- | --- | --- |
 | 基表 | 27（12 张基线 + 15 张迁移新增） | `sql/schema.sql`、`sql/migrations/` |
-| 只读权限视图 | 22（全部 `security_barrier`） | `sql/views.sql` |
+| 只读权限视图 | 23（全部 `security_barrier`） | `sql/views.sql` |
 | 触发器 | 21（约束、审计、掌握度聚合、群组） | schema + 迁移 |
 | 函数 | 22（可见性判定与触发器函数） | schema + 迁移 |
 | 索引 | 83（B-tree、部分唯一、GIN、HNSW） | schema + 迁移 |
@@ -70,6 +70,8 @@
 
 组内讨论用批注线程实现：`annotations.group_id` + `parent_id`，只有同组成员可见；触发器校验“作者是组员、会话已共享给该组、回复同一条消息”。
 
+群组页还有一块**组内掌握度看板**：把共享课程里的知识点按组员作答聚合成平均分，按最薄弱排序；少于 2 人作答的知识点只显示“样本不足”，不暴露个人分数。聚合逻辑在 `app.v_group_mastery`，`t2s.v_my_group_mastery` 供 Text2SQL 使用。
+
 ### 7. 知识点与掌握度
 
 知识点是**课程级实体**（`knowledge_points`），不再借用标签；会话通过 `conversation_knowledge_points` 关联，可标注来源 `manual` / `llm` 与置信度。掌握度 `knowledge_mastery(user_id, course_id, knowledge_point_id)` 只由出题练习的评分触发器更新（`0.6×旧分 + 0.4×本次`），理论学习对话永远不写分数。
@@ -112,7 +114,7 @@ AI 抽取知识点走“建议 + 人工确认”：模型返回候选名称、�
 ## 四、验收证据
 
 ```bash
-# 全量测试：454 项（262 单元 + 192 集成，集成测试需先初始化测试库）
+# 全量测试：460 项（263 单元 + 197 集成，集成测试需先初始化测试库）
 .venv/Scripts/python.exe -m pytest
 
 # 数据库验收：43 项 PASS/FAIL，覆盖约束、权限、事务、检索、Text2SQL
@@ -184,6 +186,8 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 | [`docs/demo-script.md`](docs/demo-script.md) | 8 分钟数据库版演示脚本 |
 | [`docs/ai-collaboration.md`](docs/ai-collaboration.md) | AI 协作记录与被否决的方案 |
 | [`docs/desktop-packaging.md`](docs/desktop-packaging.md) | 桌面打包、体积预算与发版记录 |
+| [`docs/deployment.md`](docs/deployment.md) | 校内服务器部署：环境、备份、升级、防火墙 |
+| [`docs/student-guide.md`](docs/student-guide.md) | 学生上手指南：登录 → 建课 → 导入 → AI 学习 |
 | [`docs/handoff.md`](docs/handoff.md) | 交接：当前基线、代码地图、下一步 |
 | [`docs/archive/roadmap.md`](docs/archive/roadmap.md) | 归档：v2 路线图（不再维护） |
 

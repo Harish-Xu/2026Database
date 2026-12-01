@@ -31,11 +31,11 @@
 | 指标 | 当前值 |
 | --- | --- |
 | 表 | 27 张（15 业务 + `audit_log` + `user_onboarding` + `knowledge_mastery` + `quiz_attempts` + `ai_settings`） |
-| `t2s` 只读视图 | 22 个，均使用 `security_barrier` |
+| `t2s` 只读视图 | 23 个，均使用 `security_barrier` |
 | 触发器 | 21 个 |
 | 索引 | 83 个 |
 | 知识先修边 | 32 条，6 个连通分量 |
-| pytest | 454 个（262 单元 + 192 集成） |
+| pytest | 460 个（263 单元 + 197 集成） |
 | Playwright E2E | 15 个带断言的用例 |
 | `scripts/verify.py` | 44/44 PASS |
 | 演示规模 | 5 门课、30 个会话、420 条消息、66 条批注、59 个标签、5 个导入批次 |
@@ -45,7 +45,7 @@
 ```bash
 .venv/Scripts/python.exe -m ruff check .        # 全绿
 .venv/Scripts/python.exe -m pyright app         # 0 errors
-.venv/Scripts/python.exe -m pytest -q           # 454 passed
+.venv/Scripts/python.exe -m pytest -q           # 460 passed
 .venv/Scripts/python.exe scripts/verify.py      # 43/43 PASS
 ```
 
