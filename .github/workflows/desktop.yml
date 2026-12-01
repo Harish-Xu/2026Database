@@ -231,6 +231,13 @@ jobs:
           fi
           chmod +x "$PG_BIN"/*
           chmod +x "$SIDECAR"
+          # build.py 已逐个签过 PostgreSQL 资源；这里再签一次，避免缓存或
+          # Tauri 复制过程带入旧签名（macOS 26 会直接 SIGKILL 无效签名）。
+          PG_RES="$(dirname "$PG_BIN")"
+          find "$PG_RES" -type f \( -perm -111 -o -name '*.dylib' -o -name '*.so' \) -print0 |
+            while IFS= read -r -d '' f; do
+              codesign --force --sign - --timestamp=none "$f"
+            done
           # Deep signing lets codesign treat Python.framework and the PG dylibs
           # as bundles; signing individual files inside a framework fails with
           # "bundle format is ambiguous".

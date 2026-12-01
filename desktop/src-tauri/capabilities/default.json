@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "学习空间桌面壳默认窗口能力",
   "windows": ["main", "share"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
 }

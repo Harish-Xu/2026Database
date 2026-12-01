@@ -362,10 +362,17 @@
     } catch (_) { /* 隐私模式下 IndexedDB 不可用，不影响页面 */ }
   }
 
+  function offlineStatusIsRetryable(status) {
+    if (!status) return true; // 网络中断没有 HTTP 状态，保留重试
+    return status === 401 || status === 403 || status === 408 || status === 425 || status === 429 || status >= 500;
+  }
+
   async function flushOfflineWork(quiet) {
     if (!navigator.onLine || !offline.supported) return;
     let sent = 0;
     let dropped = 0;
+    let authBlocked = false;
+    let throttled = false;
     text: {
       try {
         const drafts = await idbGetAll("drafts");
@@ -382,8 +389,12 @@
             });
             sent += 1;
           } catch (err) {
-            if (err.status >= 400 && err.status < 500) dropped += 1;
-            else break text;
+            if (offlineStatusIsRetryable(err.status)) {
+              authBlocked = err.status === 401 || err.status === 403;
+              throttled = err.status === 429;
+              break text;
+            }
+            dropped += 1;
           }
           await idbDelete("drafts", draft.id);
         }
@@ -399,8 +410,12 @@
             });
             sent += 1;
           } catch (err) {
-            if (err.status >= 400 && err.status < 500) dropped += 1;
-            else break text;
+            if (offlineStatusIsRetryable(err.status)) {
+              authBlocked = err.status === 401 || err.status === 403;
+              throttled = err.status === 429;
+              break text;
+            }
+            dropped += 1;
           }
           await idbDelete("outbox", action.id);
         }
@@ -411,7 +426,11 @@
     if (sent && !quiet) {
       toast("已同步 " + sent + " 条离线操作");
     }
-    if (dropped) {
+    if (authBlocked) {
+      toast("登录已失效，离线操作已保留；重新登录后会自动同步");
+    } else if (throttled) {
+      toast("请求过于频繁，离线操作已保留，稍后会自动重试");
+    } else if (dropped) {
       toast(dropped + " 条离线操作已失效，未再重试");
     }
   }

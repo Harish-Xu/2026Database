@@ -219,3 +219,101 @@ test("手机端布局无横向溢出且注册 manifest", async ({ browser }) => 
   expect(errors).toEqual([]);
   await context.close();
 });
+
+async function offlineDraftCount(page) {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const req = indexedDB.open("ls-offline", 2);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          for (const name of ["conversations", "drafts", "outbox", "queue"]) {
+            if (!db.objectStoreNames.contains(name)) {
+              db.createObjectStore(name, { keyPath: "id" });
+            }
+          }
+        };
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction("drafts", "readonly");
+          const count = tx.objectStore("drafts").count();
+          count.onsuccess = () => {
+            db.close();
+            resolve(count.result);
+          };
+          count.onerror = () => reject(count.error);
+        };
+      }),
+  );
+}
+
+async function putOfflineDraft(page, id) {
+  await page.evaluate(
+    (draftId) =>
+      new Promise((resolve, reject) => {
+        const req = indexedDB.open("ls-offline", 2);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          for (const name of ["conversations", "drafts", "outbox", "queue"]) {
+            if (!db.objectStoreNames.contains(name)) {
+              db.createObjectStore(name, { keyPath: "id" });
+            }
+          }
+        };
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction("drafts", "readwrite");
+          tx.objectStore("drafts").put({
+            id: draftId,
+            message_id: 1,
+            kind: "note",
+            content: "E2E 离线草稿",
+            created_at: new Date().toISOString(),
+          });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    id,
+  );
+}
+
+test("离线同步遇到 401 时保留草稿，成功后才删除", async ({ browser }) => {
+  // Service Worker 的请求不经过 page.route；这个用例只验证页面同步逻辑。
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const page = await context.newPage();
+  await login(page, "alice");
+  await page.goto("/conversations/7");
+  const draftId = `e2e-draft-${Date.now()}`;
+  await putOfflineDraft(page, draftId);
+  expect(await offlineDraftCount(page)).toBe(1);
+
+  await page.route("**/api/annotations", (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "请先登录" }),
+    }),
+  );
+  await page.reload();
+  await expect(page.getByText("登录已失效，离线操作已保留").first()).toBeVisible();
+  expect(await offlineDraftCount(page)).toBe(1);
+
+  await page.unroute("**/api/annotations");
+  await page.route("**/api/annotations", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true }),
+    }),
+  );
+  await page.reload();
+  await expect.poll(() => offlineDraftCount(page), { timeout: 5_000 }).toBe(0);
+  await page.unroute("**/api/annotations");
+  await context.close();
+});
