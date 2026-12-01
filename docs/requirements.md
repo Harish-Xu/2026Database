@@ -20,6 +20,8 @@
 | R10 离线学习 | `review_logs` + 浏览器 IndexedDB | 客户端事件 ID 幂等（`ON CONFLICT`） | `test_offline_assets.py`、`review.activity` |
 | R11 整理建议 | `tags`、`annotations`（总结类） | 新标签按 `(owner_id, name)` 去重，摘要复用已有批注 | `ai.organize` |
 | R12 知识先修图 | `tag_edges` | 环检测触发器、同 owner 校验、递归 CTE 闭包 | `graph.prerequisites` |
+| R19 知识点 | `knowledge_points`、`conversation_knowledge_points` | 课程级唯一 `(course_id, lower(name))`；会话与知识点同课程触发器；`origin in (manual, llm)` | `test_knowledge_points.py`、`learning.mastery` |
+| R20 群组共享 | `study_groups`、`group_members`、`group_courses`、`group_conversations`、`group_knowledge_points` | 每群一个组长；共享者必须是群成员；可见性由 `app.can_read_*` 函数统一判定 | `groups.share`、`test_groups.py` |
 | R13 命令行客户端 | `api_tokens` | 只读 `/api/search`、复用 `/api/ingest` | `test_cli.py` |
 | R14 MCP 工具接口 | `api_tokens`（作用域） | 令牌显式授予 `annotate` 才能写 | `test_mcp_api.py`、`test_mcp_server.py` |
 | R15 RLS 隔离对比 | 视图 / RLS / 应用层 WHERE | 临时事务内切换策略，全部回滚 | `db.rls` |

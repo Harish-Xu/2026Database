@@ -4,11 +4,11 @@
 
 《数据库系统概论》大作业 · 选题 2：把与大模型的聊天记录变成可检索、可批注、可复习的课程资料库。
 
-技术上是一个 **PostgreSQL 16 + pgvector 的完整数据库应用**：20 张表、18 个只读权限视图、13 个触发器、12 个函数、65 个索引、基线 + 14 个编号迁移，配套 AST 守卫 + 只读角色的 Text2SQL。上层是 FastAPI + Jinja2 服务端渲染，全部手写参数化 SQL，不使用 ORM。
+技术上是一个 **PostgreSQL 16 + pgvector 的完整数据库应用**：27 张表、22 个只读权限视图、21 个触发器、22 个函数、83 个索引、基线 + 15 个编号迁移，配套 AST 守卫 + 只读角色的 Text2SQL。上层是 FastAPI + Jinja2 服务端渲染，全部手写参数化 SQL，不使用 ORM。
 
 > 演示数据全部是围绕课程知识点生成的模拟聊天记录，不含真实个人信息。
 
-**规模**：441 项 pytest（262 单元 + 179 集成）· 43/43 数据库验收 · 13 项 Playwright E2E · 演示库 30 个会话 / 420 条消息
+**规模**：454 项 pytest（262 单元 + 192 集成）· 44/44 数据库验收 · 15 项 Playwright E2E · 演示库 30 个会话 / 420 条消息
 
 ---
 
@@ -16,12 +16,12 @@
 
 | 对象 | 数量 | 位置 |
 | --- | --- | --- |
-| 基表 | 20（12 张基线 + 8 张迁移新增） | `sql/schema.sql`、`sql/migrations/` |
-| 只读权限视图 | 18（全部 `security_barrier`） | `sql/views.sql` |
-| 触发器 | 13（约束、审计、掌握度聚合） | schema + 迁移 |
-| 函数 | 12（多为 `SECURITY DEFINER`） | schema + 迁移 |
-| 索引 | 65（B-tree、部分唯一、GIN、HNSW） | schema + 迁移 |
-| 迁移 | 基线 + 14 个编号迁移（001–014） | `sql/migrations/` |
+| 基表 | 27（12 张基线 + 15 张迁移新增） | `sql/schema.sql`、`sql/migrations/` |
+| 只读权限视图 | 22（全部 `security_barrier`） | `sql/views.sql` |
+| 触发器 | 21（约束、审计、掌握度聚合、群组） | schema + 迁移 |
+| 函数 | 22（可见性判定与触发器函数） | schema + 迁移 |
+| 索引 | 83（B-tree、部分唯一、GIN、HNSW） | schema + 迁移 |
+| 迁移 | 基线 + 15 个编号迁移（001–015） | `sql/migrations/` |
 | 数据库角色 | 2（`ls_app` 只 DML / `t2s_reader` 只读视图） | `sql/roles.sql` |
 
 ### 1. 概念与逻辑设计
@@ -62,6 +62,22 @@
 
 `docs/sql-showcase.md` 第 11、12 节给出“同一条 SQL，alice 30 行 / bob 12 行 / admin 0 行”的真实输出；`scripts/rls_experiment.py` 在临时事务里对比 RLS、`security_barrier` 视图与应用层 WHERE 三种隔离方式（全部回滚）。
 
+### 6. 群组共享
+
+账号之间可以建学习群组：建群者自动成为组长，可按用户名/昵称搜索并加入成员，组长可转移或移除成员。共享分三类——课程、会话、知识点，权限为 `read` / `comment`（只读 + 可写自己的批注）。**共享课程会派生其会话与知识点的可见性**，不需要物化共享行；撤销共享只删一行共享记录，不影响内容本身。
+
+可见性只写一份：`app.can_read_course` / `app.can_read_conversation` / `app.can_read_knowledge_point` 四个 `SECURITY DEFINER` 函数，应用层查询与 22 个 `t2s` 视图都调用它们；`t2s_reader` 只被授予这四个函数的 EXECUTE，仍然进不了 `app` schema。
+
+组内讨论用批注线程实现：`annotations.group_id` + `parent_id`，只有同组成员可见；触发器校验“作者是组员、会话已共享给该组、回复同一条消息”。
+
+### 7. 知识点与掌握度
+
+知识点是**课程级实体**（`knowledge_points`），不再借用标签；会话通过 `conversation_knowledge_points` 关联，可标注来源 `manual` / `llm` 与置信度。掌握度 `knowledge_mastery(user_id, course_id, knowledge_point_id)` 只由出题练习的评分触发器更新（`0.6×旧分 + 0.4×本次`），理论学习对话永远不写分数。
+
+两类对话在数据库层彻底分开：`app.v_theory_dialogues`（`platform='learning_space'` 且 `mode='theory'`）、`app.v_quiz_dialogues`（`mode='quiz'`）与 `app.v_imported_conversations`（外部导入资料）；对应的 `t2s.v_my_*` 视图共用同一套可见性规则。
+
+AI 抽取知识点走“建议 + 人工确认”：模型返回候选名称、依据与置信度，用户勾选后才写入；无模型时退化为“课程知识点关键词命中 + 会话标签”。
+
 ---
 
 ## 二、关键 SQL（摘录）
@@ -96,7 +112,7 @@
 ## 四、验收证据
 
 ```bash
-# 全量测试：441 项（262 单元 + 179 集成，集成测试需先初始化测试库）
+# 全量测试：454 项（262 单元 + 192 集成，集成测试需先初始化测试库）
 .venv/Scripts/python.exe -m pytest
 
 # 数据库验收：43 项 PASS/FAIL，覆盖约束、权限、事务、检索、Text2SQL
