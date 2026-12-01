@@ -16,7 +16,7 @@
   <div class="course-detail-head">
     <div>
       <div class="record-meta">
-        <span class="chip chip-seal">{{ role_label(role) }}</span>
+        <span class="chip chip-seal">{{ role_label(role) if role else '群组共享 · 只读' }}</span>
         <span class="chip">{{ course.code }}</span>
         <span class="chip">{{ course.semester }}</span>
       </div>
@@ -60,6 +60,7 @@
     </a>
   </div>
 
+  {% if role %}
   <div class="tutor-actions">
     <form method="post" action="/tutor/session" class="tutor-action">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -78,7 +79,7 @@
       {% if knowledge_points %}
         <label class="field">
           <span>知识点</span>
-          <select name="tag_id">
+          <select name="knowledge_point_id">
             {% for point in knowledge_points %}
               <option value="{{ point.id }}">
                 {{ point.name }}{% if point.score is not none %}（{{ point.score }}/10）{% else %}（未评估）{% endif %}
@@ -92,29 +93,65 @@
       {% endif %}
     </form>
   </div>
+  {% else %}
+    <p class="muted hint">这门课由群组共享给你，只读。加入课程后才能在这里做理论答疑和出题练习。</p>
+  {% endif %}
 </section>
 
 <div class="two-col">
   <section class="panel">
     <div class="panel-head">
-      <h2>知识点掌握度</h2>
+      <h2>知识点与掌握度</h2>
       <a class="link" href="/tutor?course_id={{ course.id }}">进入 AI 学习 →</a>
     </div>
-    {% if mastery %}
+    {% if knowledge_points %}
       <ul class="mastery-list">
-        {% for item in mastery %}
+        {% for item in knowledge_points %}
           <li>
             <div class="mastery-head">
               <strong>{{ item.name }}</strong>
-              <span class="chip {% if item.score < 5 %}chip-seal{% elif item.score >= 8 %}chip-ok{% endif %}">{{ item.score }}/10</span>
+              {% if item.score is none %}
+                <span class="chip chip-warn">未评估</span>
+              {% else %}
+                <span class="chip {% if item.score < 5 %}chip-seal{% elif item.score >= 8 %}chip-ok{% endif %}">{{ item.score }}/10</span>
+              {% endif %}
             </div>
-            <div class="progress-track" aria-hidden="true"><span style="width: {{ item.score * 10 }}%"></span></div>
-            <small class="muted">{{ item.sample_count }} 次作答 · 最近得分 {{ item.last_score }}/10</small>
+            {% if item.score is not none %}
+              <div class="progress-track" aria-hidden="true"><span style="width: {{ item.score * 10 }}%"></span></div>
+            {% endif %}
+            <small class="muted">
+              {{ item.conversation_count }} 个会话 · {{ item.sample_count or 0 }} 次作答
+              {% if item.origin == 'llm' %} · <span class="kp-origin">AI 提取</span>{% endif %}
+            </small>
+            {% if role in ('owner', 'editor') %}
+              <details class="kp-edit">
+                <summary>编辑</summary>
+                <form method="post" action="/knowledge-points/{{ item.id }}/edit" class="kp-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input name="name" value="{{ item.name }}" maxlength="80" required>
+                  <input name="description" value="{{ item.description or '' }}" maxlength="500" placeholder="一句话说明（可选）">
+                  <button class="btn btn-sm" type="submit">保存</button>
+                </form>
+                <form method="post" action="/knowledge-points/{{ item.id }}/delete"
+                      data-confirm="删除知识点「{{ item.name }}」？掌握度与答题记录会一起删除。">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button class="btn btn-danger btn-sm" type="submit">删除</button>
+                </form>
+              </details>
+            {% endif %}
           </li>
         {% endfor %}
       </ul>
     {% else %}
-      <p class="empty">还没有掌握度记录。做一道出题练习，评分后这里会显示进度。</p>
+      <p class="empty">还没有知识点。可以手动添加，或在会话详情里让 AI 从对话中提炼。</p>
+    {% endif %}
+    {% if role in ('owner', 'editor') %}
+      <form method="post" action="/courses/{{ course.id }}/knowledge-points" class="kp-add">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input name="name" maxlength="80" placeholder="新知识点，如：MVCC" required>
+        <input name="description" maxlength="500" placeholder="一句话说明（可选）">
+        <button class="btn btn-sm" type="submit">添加知识点</button>
+      </form>
     {% endif %}
   </section>
 

@@ -25,7 +25,7 @@
       <span class="chip">未归类</span>
     {% endif %}
     <span class="chip">{{ platform_label(conversation.platform) }}</span>
-    <span class="chip {% if conversation.mode == 'quiz' %}chip-seal{% else %}chip-soft{% endif %}">{{ '出题练习' if conversation.mode == 'quiz' else '理论对话' }}</span>
+    <span class="chip {% if dialogue_kind(conversation.platform, conversation.mode) == 'quiz' %}chip-seal{% elif dialogue_kind(conversation.platform, conversation.mode) == 'theory' %}chip-warn{% else %}chip-soft{% endif %}">{{ dialogue_kind_label(conversation.platform, conversation.mode) }}</span>
     <span class="chip mono">{{ conversation.account_label }}</span>
     {% if conversation.is_archived %}<span class="badge">已归档</span>{% endif %}
     {% if can_edit %}
@@ -124,6 +124,94 @@
     {% if q %}<span class="chip chip-seal">高亮：{{ q }}</span>{% endif %}
   </div>
 
+  <section class="panel" id="knowledge-points">
+    <div class="panel-head">
+      <h2>本会话知识点</h2>
+      <span class="muted">掌握度按知识点统计，只有出题练习会改变分数</span>
+    </div>
+
+    {% if conversation_points %}
+      <div class="kp-chips">
+        {% for point in conversation_points %}
+          <span class="kp-chip">
+            {{ point.name }}
+            {% if point.origin == 'llm' %}<span class="kp-origin">AI</span>{% endif %}
+            {% if can_edit %}
+              <form method="post" action="/conversations/{{ conversation.id }}/knowledge-points/{{ point.id }}/unlink">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="kp-remove" type="submit" aria-label="移除 {{ point.name }}">×</button>
+              </form>
+            {% endif %}
+          </span>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="empty">还没有关联知识点。可以手动关联，或让 AI 从这段对话里提炼。</p>
+    {% endif %}
+
+    {% if can_edit and conversation.course_id %}
+      <div class="kp-actions">
+        {% if course_points %}
+          <form method="post" action="/conversations/{{ conversation.id }}/knowledge-points" class="kp-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <select name="knowledge_point_id">
+              {% for point in course_points %}
+                <option value="{{ point.id }}">{{ point.name }}</option>
+              {% endfor %}
+            </select>
+            <button class="btn btn-sm" type="submit">关联已有</button>
+          </form>
+        {% endif %}
+        <form method="post" action="/conversations/{{ conversation.id }}/knowledge-points" class="kp-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input name="name" maxlength="80" placeholder="新建知识点，如：MVCC" required>
+          <button class="btn btn-sm" type="submit">新建并关联</button>
+        </form>
+        <button class="btn btn-ghost btn-sm" type="button"
+                data-kp-suggest data-conversation="{{ conversation.id }}">AI 分析知识点</button>
+      </div>
+
+      <div class="kp-suggest" data-kp-suggestions hidden>
+        <form method="post" action="/conversations/{{ conversation.id }}/knowledge-points/apply">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <p class="muted" data-kp-suggest-mode></p>
+          <ul class="kp-suggest-list" data-kp-suggestion-list></ul>
+          <div class="form-actions">
+            <button class="btn btn-sm btn-primary" type="submit">确认添加所选</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-kp-suggest-close>取消</button>
+          </div>
+        </form>
+      </div>
+    {% elif not conversation.course_id %}
+      <p class="muted hint">先将会话归入课程，才能设置知识点。</p>
+    {% endif %}
+  </section>
+
+  {% if my_groups %}
+    <section class="panel">
+      <div class="panel-head">
+        <h2>群组共享</h2>
+        <span class="muted">共享后组员可阅读，并在消息下参与讨论</span>
+      </div>
+      {% if share_groups %}
+        <div class="kp-chips">
+          {% for group in share_groups %}
+            <a class="kp-chip" href="/groups/{{ group.id }}">{{ group.name }}</a>
+          {% endfor %}
+        </div>
+      {% endif %}
+      <form method="post" action="/conversations/{{ conversation.id }}/share" class="kp-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <select name="group_id">
+          {% for group in my_groups %}
+            <option value="{{ group.id }}">{{ group.name }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-sm" type="submit">共享到群组</button>
+      </form>
+    </section>
+  {% endif %}
+
   {% if messages %}
     <div class="msg-list">
       {% for msg in messages %}
@@ -135,16 +223,60 @@
             {% if msg.annotation_count %}<span class="chip">{{ msg.annotation_count }} 条批注</span>{% endif %}
           </header>
           <div class="msg-body md">{{ msg.content | md_highlight(q) }}</div>
-          {% if msg.annotations %}
+          {% set discussion = msg.annotations | selectattr('group_id') | list %}
+          {% set private_notes = msg.annotations | rejectattr('group_id') | list %}
+          {% if discussion %}
+            <div class="msg-discussion">
+              <div class="msg-discussion-title">组内讨论</div>
+              {% for note in discussion %}
+                <div class="discussion-note {% if note.parent_id %}is-reply{% endif %}">
+                  <div class="discussion-meta">
+                    <strong>{{ note.display_name }}</strong>
+                    <span class="chip">{{ note.group_name }}</span>
+                    <time class="muted">{{ note.created_at | dt }}</time>
+                  </div>
+                  <div class="discussion-body">{{ note.content }}</div>
+                  {% if share_groups %}
+                    <form method="post" action="/conversations/{{ conversation.id }}/discussion"
+                          class="discussion-reply">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <input type="hidden" name="message_id" value="{{ msg.id }}">
+                      <input type="hidden" name="group_id" value="{{ note.group_id }}">
+                      <input type="hidden" name="parent_id" value="{{ note.id }}">
+                      <input name="content" maxlength="4000" placeholder="回复这条讨论" required>
+                      <button class="btn btn-ghost btn-sm" type="submit">回复</button>
+                    </form>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+          {% if share_groups %}
+            <details class="discussion-start">
+              <summary>发起组内讨论</summary>
+              <form method="post" action="/conversations/{{ conversation.id }}/discussion" class="discussion-reply">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="message_id" value="{{ msg.id }}">
+                <select name="group_id">
+                  {% for group in share_groups %}
+                    <option value="{{ group.id }}">{{ group.name }}</option>
+                  {% endfor %}
+                </select>
+                <input name="content" maxlength="4000" placeholder="写一条只对组员可见的讨论" required>
+                <button class="btn btn-ghost btn-sm" type="submit">发送</button>
+              </form>
+            </details>
+          {% endif %}
+          {% if private_notes %}
             <div class="msg-annotations">
-              {% for note in msg.annotations %}
+              {% for note in private_notes %}
                 <div class="annotation">
                   <div class="annotation-head">
                     <span class="chip chip-seal">{{ kind_label(note.kind) }}</span>
                     <strong>{{ note.display_name }}</strong>
                     <span class="badge {% if note.status == 'resolved' %}badge-ok{% endif %}">{{ status_label(note.status) }}</span>
                     <time class="muted">{{ note.created_at | dt }}</time>
-                    {% if can_edit %}
+                    {% if can_edit and note.is_mine %}
                       <form method="post" action="/annotations/{{ note.id }}/review" class="inline-form">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                         <input type="hidden" name="back" value="/conversations/{{ conversation.id }}#m{{ msg.seq_no }}">
@@ -187,5 +319,8 @@
 {% block scripts %}
   {% if ai_enabled %}
     <script src="/static/conversation-ai.js?v={{ asset_version }}"></script>
+  {% endif %}
+  {% if can_edit and conversation.course_id %}
+    <script src="/static/knowledge-points.js?v={{ asset_version }}"></script>
   {% endif %}
 {% endblock %}

@@ -12,8 +12,8 @@ def test_schema_has_tables_and_views(conn):
     views = conn.execute(
         "SELECT count(*) AS n FROM information_schema.views WHERE table_schema = 't2s'"
     ).fetchone()["n"]
-    assert tables == 20
-    assert views == 18
+    assert tables == 27
+    assert views == 22
 
 
 def test_unique_username(conn, base):
@@ -127,10 +127,17 @@ def test_tag_access_trigger_blocks_outsider(conn, base):
         )
 
 
-def test_annotation_access_trigger_blocks_viewer(conn, base):
+def test_annotation_access_trigger_blocks_outsider(conn, base):
     with pytest.raises(psycopg.Error):
         conn.execute(
             "INSERT INTO app.annotations (message_id, user_id, kind, content) "
             "VALUES (%s, %s, 'note', '越权批注')",
-            (base["messages"]["db-2"], base["users"]["bob"]),
+            (base["messages"]["db-2"], base["users"]["admin"]),
         )
+
+    # 只读成员可以写自己的批注
+    conn.execute(
+        "INSERT INTO app.annotations (message_id, user_id, kind, content) "
+        "VALUES (%s, %s, 'note', '只读成员的个人笔记')",
+        (base["messages"]["db-2"], base["users"]["bob"]),
+    )

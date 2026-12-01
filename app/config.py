@@ -95,18 +95,22 @@ class Settings:
             "SESSION_SECRET", "dev-only-change-me-please-32-chars"
         )
     )
+    # dev = 本机开发；production = 公网 HTTPS；lan = 校内服务器明文 HTTP（仅可信网络）
     app_env: str = field(default_factory=lambda: os.getenv("APP_ENV", "dev"))
     desktop_mode: bool = field(default_factory=lambda: env_flag("LS_DESKTOP_MODE"))
     harness_import_enabled: bool = field(
         default_factory=lambda: env_flag(
             "LS_HARNESS_IMPORT",
             default=env_flag("LS_DESKTOP_MODE")
-            or os.getenv("APP_ENV", "dev").strip().lower() != "production",
+            or os.getenv("APP_ENV", "dev").strip().lower()
+            not in ("production", "lan"),
         )
     )
+    # BIND_HOST 是文档里对外的别名，LS_BIND_HOST 是桌面模式在用的旧名字。
     bind_host: str = field(
-        default_factory=lambda: os.getenv("LS_BIND_HOST", "127.0.0.1").strip()
-        or "127.0.0.1"
+        default_factory=lambda: env_value(
+            "LS_BIND_HOST", "BIND_HOST", default="127.0.0.1"
+        )
     )
     allow_insecure_http: bool = field(
         default_factory=lambda: env_flag("LS_ALLOW_INSECURE_HTTP")
@@ -120,8 +124,8 @@ class Settings:
         default_factory=lambda: int(os.getenv("SESSION_MAX_AGE", str(60 * 60 * 24 * 7)))
     )
     session_cookie_secure: bool = field(
-        default_factory=lambda: os.getenv("SESSION_COOKIE_SECURE", "").lower()
-        in ("1", "true", "yes", "on")
+        default_factory=lambda: env_flag("SESSION_COOKIE_SECURE")
+        or env_flag("COOKIE_SECURE")
     )
     login_max_attempts: int = field(
         default_factory=lambda: int(os.getenv("LOGIN_MAX_ATTEMPTS", "5"))
@@ -196,22 +200,36 @@ class Settings:
     )
 
     @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() == "production"
+
+    @property
+    def is_lan(self) -> bool:
+        return self.app_env.strip().lower() == "lan"
+
+    @property
     def is_dev(self) -> bool:
-        return self.app_env != "production"
+        # lan 与 production 都算“非开发”：演示账号隐藏、密钥检查照常生效。
+        return not (self.is_production or self.is_lan)
 
     @property
     def insecure_http_allowed(self) -> bool:
-        # 只有桌面模式显式开启时才允许明文 HTTP；普通部署仍强制 Secure/HSTS。
+        # 桌面模式专用例外；局域网 HTTP 走 APP_ENV=lan，不放开这个开关。
         return self.desktop_mode and self.allow_insecure_http
 
     @property
     def cookie_secure(self) -> bool:
         if self.session_cookie_secure:
             return True
+        if self.is_lan:
+            # 明文 HTTP 下带 Secure 的 Cookie 会被浏览器丢弃，导致登录后立刻掉线；
+            # 局域网部署默认不要求 Secure，需要时（反向代理 HTTPS）显式开启。
+            return False
         return not self.is_dev and not self.insecure_http_allowed
 
     @property
     def hsts_enabled(self) -> bool:
+        # HSTS 只对 HTTPS 有意义；lan 默认明文 HTTP，随 cookie_secure 关闭。
         return self.cookie_secure
 
     @property

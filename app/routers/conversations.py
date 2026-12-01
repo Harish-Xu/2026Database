@@ -8,7 +8,12 @@ from fastapi.responses import RedirectResponse
 
 from ..auth import require_learner, require_user, verify_csrf
 from ..db import get_conn
-from ..services import ai_service, conversation_service
+from ..services import (
+    ai_service,
+    conversation_service,
+    group_service,
+    knowledge_point_service,
+)
 from ..web import add_flash, form_text, form_text_list, render
 
 router = APIRouter(prefix="/conversations")
@@ -100,11 +105,25 @@ def conversation_detail(
         sender=request.query_params.get("sender"),
         q=request.query_params.get("q"),
     )
+    course_id = data["conversation"]["course_id"]
+    course_points = (
+        knowledge_point_service.list_course_points(conn, course_id)
+        if course_id
+        else []
+    )
     return render(
         request,
         "conversations/detail.html",
         **data,
         ai_enabled=ai_service.enabled(conn),
+        conversation_points=knowledge_point_service.list_conversation_points(
+            conn, conversation_id
+        ),
+        course_points=course_points,
+        share_groups=group_service.groups_for_conversation(
+            conn, user["id"], conversation_id
+        ),
+        my_groups=group_service.my_groups(conn, user["id"]),
     )
 
 

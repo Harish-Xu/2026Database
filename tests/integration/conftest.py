@@ -148,6 +148,18 @@ def base(conn):
         (conversations["db-1"], tag["id"], users["alice"]),
     )
 
+    knowledge_point = conn.execute(
+        "INSERT INTO app.knowledge_points (course_id, name, origin, created_by) "
+        "VALUES (%s, '事务', 'manual', %s) RETURNING id",
+        (courses["DB"], users["alice"]),
+    ).fetchone()
+    conn.execute(
+        "INSERT INTO app.conversation_knowledge_points "
+        "(conversation_id, knowledge_point_id, origin, created_by) "
+        "VALUES (%s, %s, 'manual', %s)",
+        (conversations["db-1"], knowledge_point["id"], users["alice"]),
+    )
+
     annotation = conn.execute(
         "INSERT INTO app.annotations (message_id, user_id, kind, content) "
         "VALUES (%s, %s, 'note', '隔离级别要能对比记忆。') RETURNING id",
@@ -165,5 +177,6 @@ def base(conn):
         "conversations": conversations,
         "messages": messages,
         "tag": tag["id"],
+        "knowledge_point": knowledge_point["id"],
         "annotation": annotation["id"],
     }

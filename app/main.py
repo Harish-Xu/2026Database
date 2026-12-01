@@ -227,8 +227,10 @@ from .routers import (  # noqa: E402
     conversations,
     courses,
     dashboard,
+    groups,
     harness,
     imports,
+    knowledge_points,
     mcp,
     onboarding,
     reviews,
@@ -251,6 +253,8 @@ app.include_router(search.router)
 app.include_router(capture.router)
 app.include_router(courses.router)
 app.include_router(conversations.router)
+app.include_router(knowledge_points.router)
+app.include_router(groups.router)
 app.include_router(tags.router)
 app.include_router(imports.router)
 app.include_router(harness.router)

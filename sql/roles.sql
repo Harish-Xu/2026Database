@@ -48,6 +48,24 @@ GRANT pg_read_all_stats TO ls_app;
 GRANT USAGE ON SCHEMA t2s TO t2s_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA t2s TO t2s_reader;
 
+-- t2s 视图内部调用 app 的可见性函数（SECURITY DEFINER），只授这四个
+DO $$
+BEGIN
+    IF to_regprocedure('app.can_read_conversation(bigint, bigint)') IS NOT NULL THEN
+        REVOKE ALL ON FUNCTION app.is_group_member(bigint, bigint) FROM PUBLIC;
+        REVOKE ALL ON FUNCTION app.can_read_course(bigint, bigint) FROM PUBLIC;
+        REVOKE ALL ON FUNCTION app.can_read_conversation(bigint, bigint) FROM PUBLIC;
+        REVOKE ALL ON FUNCTION app.can_read_knowledge_point(bigint, bigint) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION
+            app.is_group_member(bigint, bigint),
+            app.can_read_course(bigint, bigint),
+            app.can_read_conversation(bigint, bigint),
+            app.can_read_knowledge_point(bigint, bigint)
+            TO t2s_reader;
+    END IF;
+END;
+$$;
+
 -- 明确不授予 t2s_reader 任何 app 基线权限
 REVOKE ALL ON SCHEMA app FROM t2s_reader;
 REVOKE ALL ON ALL TABLES IN SCHEMA app FROM t2s_reader;

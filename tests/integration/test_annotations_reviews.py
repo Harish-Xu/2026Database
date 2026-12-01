@@ -27,9 +27,16 @@ def test_create_annotation_permissions(conn, base):
     with pytest.raises(ValidationError):
         annotation_service.create_annotation(conn, base["messages"]["db-1"], alice, "note", "  ")
 
-    with pytest.raises(PermissionDenied):
+    # 只读成员也能写自己的笔记（群组共享的“只读 + 可批注”语义）
+    viewer_note = annotation_service.create_annotation(
+        conn, base["messages"]["db-1"], bob, "note", "viewer 的个人笔记"
+    )
+    assert viewer_note["id"]
+
+    admin = _student(base["users"]["admin"])
+    with pytest.raises(NotFoundError):
         annotation_service.create_annotation(
-            conn, base["messages"]["db-1"], bob, "note", "viewer 不能批注"
+            conn, base["messages"]["db-1"], admin, "note", "无访问权限"
         )
 
     allowed = annotation_service.create_annotation(

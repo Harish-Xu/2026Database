@@ -1,12 +1,15 @@
-"""登录节流、会话开启与生产环境安全检查。"""
+"""登录节流、会话开启与环境安全检查。"""
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import time
 
 from .config import settings
+
+logger = logging.getLogger("learning_space")
 
 DEFAULT_SESSION_SECRET = "dev-only-change-me-please-32-chars"
 MIN_SECRET_LENGTH = 32
@@ -110,13 +113,27 @@ def ensure_production_settings(config) -> None:
             "LS_ALLOW_INSECURE_HTTP 只能与 LS_DESKTOP_MODE 一起使用；"
             "普通部署必须使用 HTTPS"
         )
-    if config.is_dev:
+    if getattr(config, "is_dev", False):
         return
+    is_lan = bool(getattr(config, "is_lan", False))
     secret = config.session_secret or ""
     if secret == DEFAULT_SESSION_SECRET or len(secret) < MIN_SECRET_LENGTH:
+        scope = (
+            "局域网模式（APP_ENV=lan）"
+            if is_lan
+            else "生产环境（APP_ENV=production）"
+        )
         raise RuntimeError(
-            "生产环境必须通过 SESSION_SECRET 配置至少 32 字符的随机密钥，"
-            "不能使用仓库里的开发默认值"
+            f"{scope}必须通过 SESSION_SECRET 配置至少 {MIN_SECRET_LENGTH} 字符的"
+            "随机密钥，不能使用仓库里的开发默认值"
+        )
+    if is_lan:
+        logger.warning(
+            "局域网 HTTP 模式，仅限可信网络：APP_ENV=lan，监听 %s，"
+            "Cookie Secure=%s，HSTS=%s；不要将 8000 端口暴露到公网",
+            getattr(config, "bind_host", "未知"),
+            getattr(config, "cookie_secure", False),
+            getattr(config, "hsts_enabled", False),
         )
 
 

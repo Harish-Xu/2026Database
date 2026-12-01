@@ -36,10 +36,30 @@ def tutor_index(
     points: list[dict] = []
     mastery: list[dict] = []
     recent: list[dict] = []
+    dialogue_counts = {"theory": 0, "quiz": 0, "answered": 0}
     if course is not None:
         points = tutor_service.knowledge_points(conn, user["id"], course["id"])
         mastery = tutor_service.course_mastery(conn, user["id"], course["id"])
         recent = tutor_service.recent_sessions(conn, user["id"], course["id"])
+        row = conn.execute(
+            """
+            SELECT
+                count(*) FILTER (WHERE s.platform = 'learning_space' AND v.mode = 'theory') AS theory,
+                count(*) FILTER (WHERE s.platform = 'learning_space' AND v.mode = 'quiz') AS quiz,
+                (SELECT count(*) FROM app.quiz_attempts qa
+                  WHERE qa.user_id = %(uid)s AND qa.course_id = %(cid)s
+                    AND qa.score IS NOT NULL) AS answered
+              FROM app.conversations v
+              JOIN app.sources s ON s.id = v.source_id
+             WHERE v.course_id = %(cid)s
+            """,
+            {"uid": user["id"], "cid": course["id"]},
+        ).fetchone()
+        dialogue_counts = {
+            "theory": row["theory"],
+            "quiz": row["quiz"],
+            "answered": row["answered"],
+        }
 
     return render(
         request,
@@ -50,6 +70,7 @@ def tutor_index(
         mastery=mastery,
         mastery_summary=tutor_service.mastery_summary(mastery),
         recent_sessions=recent,
+        dialogue_counts=dialogue_counts,
         ai_enabled=tutor_service.enabled(conn),
         ai_mode=tutor_service.mode_label(conn),
     )
@@ -67,13 +88,13 @@ async def tutor_session(
         add_flash(request, "请先选择一门课程", "error")
         return RedirectResponse("/tutor", status_code=303)
     session_mode = form_text(form, "mode") or tutor_service.THEORY
-    tag_id = _to_int(form_text(form, "tag_id"))
+    knowledge_point_id = _to_int(form_text(form, "knowledge_point_id"))
     conversation_id = await tutor_service.create_session(
         conn,
         user,
         course_id=course_id,
         session_mode=session_mode,
-        tag_id=tag_id,
+        knowledge_point_id=knowledge_point_id,
     )
     add_flash(
         request,
@@ -127,9 +148,15 @@ async def tutor_question(
     _require_student(user)
     form = await request.form()
     verify_csrf(request, form_text(form, "csrf_token"))
-    tag_id = _to_int(form_text(form, "tag_id"))
-    result = await tutor_service.ask_question(conn, user, conversation_id, tag_id=tag_id)
-    add_flash(request, f"已生成「{result['tag']}」的新题目（{result['mode']}）", "success")
+    knowledge_point_id = _to_int(form_text(form, "knowledge_point_id"))
+    result = await tutor_service.ask_question(
+        conn, user, conversation_id, knowledge_point_id=knowledge_point_id
+    )
+    add_flash(
+        request,
+        f"已生成「{result['knowledge_point']}」的新题目（{result['mode']}）",
+        "success",
+    )
     return RedirectResponse(f"/tutor/{conversation_id}", status_code=303)
 
 
