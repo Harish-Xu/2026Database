@@ -433,7 +433,6 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::with_id("main")
         .menu(&menu)
-        .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => navigate(app, "/"),
             "share" => show_share_window(app),
@@ -784,10 +783,23 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("启动学习空间桌面壳失败");
 
-    app.run(|app, event| {
-        if matches!(event, RunEvent::Exit) {
+    app.run(|app, event| match event {
+        RunEvent::Exit => {
             stop_runtime(app);
             paths::release_drives();
         }
+        RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } => {
+            // macOS 点击 Dock 图标时，若窗口只是隐藏到托盘，需要重新显示。
+            if !has_visible_windows {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+        }
+        _ => {}
     });
 }
