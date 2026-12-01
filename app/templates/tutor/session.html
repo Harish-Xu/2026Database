@@ -9,7 +9,7 @@
 
 {% block topbar_actions %}
   <span class="chip {% if ai_enabled %}chip-soft{% else %}chip-warn{% endif %}">AI：{{ mode_label }}</span>
-  <a class="btn btn-ghost" href="/tutor{% if session.course_id %}?course_id={{ session.course_id }}{% endif %}">返回 AI 学习</a>
+  <a class="btn btn-ghost" href="/courses{% if session.course_id %}/{{ session.course_id }}{% endif %}">返回课程</a>
 {% endblock %}
 
 {% block content %}

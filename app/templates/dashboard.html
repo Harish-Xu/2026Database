@@ -138,29 +138,6 @@
     </section>
   {% endif %}
 
-  <section class="stat-grid">
-    <div class="stat-card">
-      <span class="stat-label">我的课程</span>
-      <strong class="stat-value">{{ stats.course_count | num }}</strong>
-      <small class="muted">含共享课程</small>
-    </div>
-    <div class="stat-card">
-      <span class="stat-label">可访问会话</span>
-      <strong class="stat-value">{{ stats.conversation_count | num }}</strong>
-      <small class="muted">自己导入 + 课程共享</small>
-    </div>
-    <div class="stat-card">
-      <span class="stat-label">消息</span>
-      <strong class="stat-value">{{ stats.message_count | num }}</strong>
-      <small class="muted">问答往返记录</small>
-    </div>
-    <div class="stat-card">
-      <span class="stat-label">待复习</span>
-      <strong class="stat-value">{{ stats.pending_review_count | num }}</strong>
-      <small class="muted">未标记掌握</small>
-    </div>
-  </section>
-
   <div class="two-col">
     <section class="panel">
       <div class="panel-head">

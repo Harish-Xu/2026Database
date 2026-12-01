@@ -153,6 +153,14 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 }
 .nav-more[open] .nav-more-summary::after { content: " −"; }
 .nav-more-summary:hover { color: #d6d9cf; }
+.nav-sublabel {
+  margin: 8px 8px 2px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #6d766a;
+}
 
 .sidebar-footer { border-top: 1px solid rgba(255, 255, 255, .09); padding-top: 10px; display: grid; gap: 8px; }
 .sidebar-footer .btn-ghost {

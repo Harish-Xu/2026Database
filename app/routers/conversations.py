@@ -105,6 +105,9 @@ def conversation_detail(
         sender=request.query_params.get("sender"),
         q=request.query_params.get("q"),
     )
+    if data["conversation"]["platform"] == "learning_space":
+        # 列表里点击 AI 学习会话时统一落到学习界面，避免同一个列表跳两种页面
+        return RedirectResponse(f"/tutor/{conversation_id}", status_code=303)
     course_id = data["conversation"]["course_id"]
     course_points = (
         knowledge_point_service.list_course_points(conn, course_id)

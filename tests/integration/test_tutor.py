@@ -49,13 +49,25 @@ def _login(client: TestClient) -> None:
     assert response.status_code == 303
 
 
-def test_tutor_page_renders_and_creates_theory_session(client, base, tutor_off):
+def test_tutor_redirects_to_course_and_creates_sessions(client, base, tutor_off):
     _login(client)
-    page = client.get("/tutor")
-    assert page.status_code == 200
-    assert "AI 学习" in page.text
 
-    match = re.search(r'name="csrf-token" content="([^"]+)"', page.text)
+    # AI 学习已经并入课程详情：/tutor 只做跳转，旧书签仍然可用
+    redirect = client.get("/tutor", follow_redirects=False)
+    assert redirect.status_code == 303
+    assert redirect.headers["location"] == "/courses"
+    redirect = client.get(
+        f"/tutor?course_id={base['courses']['DB']}", follow_redirects=False
+    )
+    assert redirect.status_code == 303
+    assert redirect.headers["location"] == f"/courses/{base['courses']['DB']}"
+
+    course_page = client.get(f"/courses/{base['courses']['DB']}")
+    assert course_page.status_code == 200
+    assert "理论答疑" in course_page.text
+    assert "出题练习" in course_page.text
+
+    match = re.search(r'name="csrf-token" content="([^"]+)"', course_page.text)
     assert match
     response = client.post(
         "/tutor/session",
@@ -70,6 +82,7 @@ def test_tutor_page_renders_and_creates_theory_session(client, base, tutor_off):
     detail = client.get(response.headers["location"])
     assert detail.status_code == 200
     assert "理论答疑" in detail.text
+    assert "返回课程" in detail.text
 
     quiz = client.post(
         "/tutor/session",

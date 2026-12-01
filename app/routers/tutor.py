@@ -23,57 +23,13 @@ def _to_int(value) -> int | None:
 
 
 @router.get("")
-def tutor_index(
-    request: Request, user=Depends(require_user), conn=Depends(get_conn)
-):
+def tutor_index(request: Request, user=Depends(require_user)):
+    """AI 学习已经并入课程详情页；保留旧链接可用。"""
     _require_student(user)
-    courses = tutor_service.accessible_courses(conn, user["id"])
     requested = _to_int(request.query_params.get("course_id"))
-    course = next((item for item in courses if item["id"] == requested), None)
-    if course is None:
-        course = courses[0] if courses else None
-
-    points: list[dict] = []
-    mastery: list[dict] = []
-    recent: list[dict] = []
-    dialogue_counts = {"theory": 0, "quiz": 0, "answered": 0}
-    if course is not None:
-        points = tutor_service.knowledge_points(conn, user["id"], course["id"])
-        mastery = tutor_service.course_mastery(conn, user["id"], course["id"])
-        recent = tutor_service.recent_sessions(conn, user["id"], course["id"])
-        row = conn.execute(
-            """
-            SELECT
-                count(*) FILTER (WHERE s.platform = 'learning_space' AND v.mode = 'theory') AS theory,
-                count(*) FILTER (WHERE s.platform = 'learning_space' AND v.mode = 'quiz') AS quiz,
-                (SELECT count(*) FROM app.quiz_attempts qa
-                  WHERE qa.user_id = %(uid)s AND qa.course_id = %(cid)s
-                    AND qa.score IS NOT NULL) AS answered
-              FROM app.conversations v
-              JOIN app.sources s ON s.id = v.source_id
-             WHERE v.course_id = %(cid)s
-            """,
-            {"uid": user["id"], "cid": course["id"]},
-        ).fetchone()
-        dialogue_counts = {
-            "theory": row["theory"],
-            "quiz": row["quiz"],
-            "answered": row["answered"],
-        }
-
-    return render(
-        request,
-        "tutor/index.html",
-        courses=courses,
-        course=course,
-        knowledge_points=points,
-        mastery=mastery,
-        mastery_summary=tutor_service.mastery_summary(mastery),
-        recent_sessions=recent,
-        dialogue_counts=dialogue_counts,
-        ai_enabled=tutor_service.enabled(conn),
-        ai_mode=tutor_service.mode_label(conn),
-    )
+    if requested is not None:
+        return RedirectResponse(f"/courses/{requested}", status_code=303)
+    return RedirectResponse("/courses", status_code=303)
 
 
 @router.post("/session")

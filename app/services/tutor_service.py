@@ -56,19 +56,6 @@ def mode_label(conn=None) -> str:
 # ---------------------------------------------------------------------------
 # 课程、知识点与掌握度
 # ---------------------------------------------------------------------------
-def accessible_courses(conn, user_id: int) -> list[dict]:
-    return conn.execute(
-        """
-        SELECT c.id, c.code, c.name, c.semester, cm.role
-          FROM app.courses c
-          JOIN app.course_members cm ON cm.course_id = c.id
-         WHERE cm.user_id = %s
-         ORDER BY c.code
-        """,
-        (user_id,),
-    ).fetchall()
-
-
 def course_or_404(conn, user_id: int, course_id: int) -> dict:
     row = conn.execute(
         """
@@ -935,23 +922,3 @@ def session_detail(conn, user: dict, conversation_id: int) -> dict:
         "mastery_summary": mastery_summary(mastery),
         "mode_label": mode_label(conn),
     }
-
-
-def recent_sessions(conn, user_id: int, course_id: int | None = None) -> list[dict]:
-    return conn.execute(
-        """
-        SELECT v.id, v.title, v.mode, v.course_id, v.created_at,
-               (SELECT count(*) FROM app.messages m WHERE m.conversation_id = v.id) AS message_count,
-               (SELECT count(*)
-                  FROM app.quiz_attempts qa
-                 WHERE qa.conversation_id = v.id AND qa.score IS NOT NULL) AS attempt_count
-          FROM app.conversations v
-          JOIN app.sources s ON s.id = v.source_id
-         WHERE s.owner_id = %s
-           AND s.platform = %s
-           AND (%s::bigint IS NULL OR v.course_id = %s)
-         ORDER BY v.created_at DESC
-         LIMIT 8
-        """,
-        (user_id, PLATFORM, course_id, course_id),
-    ).fetchall()
