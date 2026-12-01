@@ -77,7 +77,7 @@ def test_tutor_page_renders_and_creates_theory_session(client, base, tutor_off):
             "csrf_token": match.group(1),
             "course_id": base["courses"]["DB"],
             "mode": "quiz",
-            "tag_id": base["tag"],
+            "knowledge_point_id": base["knowledge_point"],
         },
         follow_redirects=False,
     )
@@ -165,7 +165,7 @@ def test_quiz_answer_updates_mastery_and_creates_next_question(conn, base, tutor
             alice,
             course_id=base["courses"]["DB"],
             session_mode="quiz",
-            tag_id=base["tag"],
+            knowledge_point_id=base["knowledge_point"],
         )
     )
     detail = tutor_service.session_detail(conn, alice, conversation_id)
@@ -175,7 +175,7 @@ def test_quiz_answer_updates_mastery_and_creates_next_question(conn, base, tutor
     with pytest.raises(ValidationError):
         asyncio.run(
             tutor_service.ask_question(
-                conn, alice, conversation_id, tag_id=base["tag"]
+                conn, alice, conversation_id, knowledge_point_id=base["knowledge_point"]
             )
         )
 
@@ -191,7 +191,7 @@ def test_quiz_answer_updates_mastery_and_creates_next_question(conn, base, tutor
     assert first["mastery"]["sample_count"] == 1
 
     asyncio.run(
-        tutor_service.ask_question(conn, alice, conversation_id, tag_id=base["tag"])
+        tutor_service.ask_question(conn, alice, conversation_id, knowledge_point_id=base["knowledge_point"])
     )
     pending = tutor_service.session_detail(conn, alice, conversation_id)["pending"]
     assert pending is not None
@@ -206,8 +206,8 @@ def test_quiz_answer_updates_mastery_and_creates_next_question(conn, base, tutor
 
     mastery = conn.execute(
         "SELECT score, last_score, sample_count FROM app.knowledge_mastery "
-        "WHERE user_id = %s AND course_id = %s AND tag_id = %s",
-        (alice["id"], base["courses"]["DB"], base["tag"]),
+        "WHERE user_id = %s AND course_id = %s AND knowledge_point_id = %s",
+        (alice["id"], base["courses"]["DB"], base["knowledge_point"]),
     ).fetchone()
     assert mastery["sample_count"] == 2
     assert 1 <= mastery["score"] <= 10
@@ -228,7 +228,7 @@ def test_viewer_can_practice_shared_course(conn, base, tutor_off):
             bob,
             course_id=base["courses"]["DB"],
             session_mode="quiz",
-            tag_id=base["tag"],
+            knowledge_point_id=base["knowledge_point"],
         )
     )
     pending = tutor_service.session_detail(conn, bob, conversation_id)["pending"]
@@ -259,12 +259,12 @@ def test_mastery_trigger_uses_ewma(conn, base):
     attempt_ids = [
         conn.execute(
             "INSERT INTO app.quiz_attempts "
-            "(user_id, course_id, tag_id, conversation_id, question_message_id, reference_answer) "
+            "(user_id, course_id, knowledge_point_id, conversation_id, question_message_id, reference_answer) "
             "VALUES (%s, %s, %s, %s, %s, '参考答案') RETURNING id",
             (
                 alice["id"],
                 base["courses"]["DB"],
-                base["tag"],
+                base["knowledge_point"],
                 conversation_id,
                 question_id,
             ),
@@ -278,8 +278,8 @@ def test_mastery_trigger_uses_ewma(conn, base):
     )
     first = conn.execute(
         "SELECT score, last_score, sample_count FROM app.knowledge_mastery "
-        "WHERE user_id = %s AND course_id = %s AND tag_id = %s",
-        (alice["id"], base["courses"]["DB"], base["tag"]),
+        "WHERE user_id = %s AND course_id = %s AND knowledge_point_id = %s",
+        (alice["id"], base["courses"]["DB"], base["knowledge_point"]),
     ).fetchone()
     assert first == {"score": 7, "last_score": 7, "sample_count": 1}
 
@@ -289,30 +289,34 @@ def test_mastery_trigger_uses_ewma(conn, base):
     )
     second = conn.execute(
         "SELECT score, last_score, sample_count FROM app.knowledge_mastery "
-        "WHERE user_id = %s AND course_id = %s AND tag_id = %s",
-        (alice["id"], base["courses"]["DB"], base["tag"]),
+        "WHERE user_id = %s AND course_id = %s AND knowledge_point_id = %s",
+        (alice["id"], base["courses"]["DB"], base["knowledge_point"]),
     ).fetchone()
     assert second == {"score": 8, "last_score": 9, "sample_count": 2}
 
 
-def test_mastery_requires_linked_knowledge_point_and_membership(conn, base):
+def test_mastery_requires_knowledge_point_in_course_and_membership(conn, base):
     bob = _student(base, "bob")
-    orphan = conn.execute(
-        "INSERT INTO app.tags (owner_id, name) VALUES (%s, '孤立知识点') RETURNING id",
-        (bob["id"],),
+    foreign_point = conn.execute(
+        "INSERT INTO app.knowledge_points (course_id, name, origin) "
+        "VALUES (%s, '操作系统知识点', 'manual') RETURNING id",
+        (base["courses"]["OS"],),
     ).fetchone()["id"]
+
+    # 知识点属于另一门课程：不能写入本课程掌握度
     with pytest.raises(psycopg.errors.CheckViolation):
         conn.execute(
-            "INSERT INTO app.knowledge_mastery (user_id, course_id, tag_id, score) "
-            "VALUES (%s, %s, %s, 5)",
-            (bob["id"], base["courses"]["DB"], orphan),
+            "INSERT INTO app.knowledge_mastery "
+            "(user_id, course_id, knowledge_point_id, score) VALUES (%s, %s, %s, 5)",
+            (bob["id"], base["courses"]["DB"], foreign_point),
         )
 
+    # 不是课程成员：不能写自己的掌握度
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute(
-            "INSERT INTO app.knowledge_mastery (user_id, course_id, tag_id, score) "
-            "VALUES (%s, %s, %s, 5)",
-            (base["users"]["admin"], base["courses"]["DB"], base["tag"]),
+            "INSERT INTO app.knowledge_mastery "
+            "(user_id, course_id, knowledge_point_id, score) VALUES (%s, %s, %s, 5)",
+            (base["users"]["admin"], base["courses"]["DB"], base["knowledge_point"]),
         )
 
 
@@ -324,7 +328,7 @@ def test_app_views_split_theory_and_quiz(conn, base, tutor_off):
             alice,
             course_id=base["courses"]["DB"],
             session_mode="quiz",
-            tag_id=base["tag"],
+            knowledge_point_id=base["knowledge_point"],
         )
     )
     quiz = conn.execute(
@@ -347,7 +351,7 @@ def test_t2s_views_are_scoped_by_user(conn, base, t2s_conn, tutor_off):
             alice,
             course_id=base["courses"]["DB"],
             session_mode="quiz",
-            tag_id=base["tag"],
+            knowledge_point_id=base["knowledge_point"],
         )
     )
     pending = tutor_service.session_detail(conn, alice, conversation_id)["pending"]

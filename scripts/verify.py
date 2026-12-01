@@ -111,7 +111,9 @@ def _snapshot(conn) -> dict[str, int]:
             "messages", "tags", "conversation_tags", "annotations",
             "review_items", "review_logs", "import_batches", "text2sql_log",
             "api_tokens", "tag_edges", "audit_log",
-            "knowledge_mastery", "quiz_attempts",
+            "knowledge_mastery", "quiz_attempts", "knowledge_points",
+            "conversation_knowledge_points", "study_groups", "group_members",
+            "group_courses", "group_conversations", "group_knowledge_points",
         )
     }
 
@@ -135,10 +137,10 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
             conn,
             "SELECT count(*) AS n FROM pg_views WHERE schemaname = 't2s'",
         )
-        _ok(tables == 20, f"app 表数量应为 20，实际 {tables}")
-        _ok(views == 18, f"t2s 视图数量应为 18，实际 {views}")
-        return "20 张表（15 业务 + 审计 + 引导 + 掌握度 + 答题 + AI 设置）、18 个权限视图"
-    report.run("schema.tables", "Schema：20 张表与 18 个 t2s 视图", schema_tables)
+        _ok(tables == 27, f"app 表数量应为 27，实际 {tables}")
+        _ok(views == 22, f"t2s 视图数量应为 22，实际 {views}")
+        return "27 张表（含群组共享与知识点）、22 个权限视图"
+    report.run("schema.tables", "Schema：27 张表与 22 个 t2s 视图", schema_tables)
 
     def schema_constraints():
         constraints = {
@@ -191,6 +193,9 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
             "audit_log_occurred_idx",
             "conversations_course_mode_idx",
             "knowledge_mastery_course_idx",
+            "knowledge_mastery_kp_idx",
+            "quiz_attempts_course_kp_idx",
+            "knowledge_points_course_name_lower",
             "quiz_attempts_user_idx",
         }
         missing_idx = required_indexes - indexes
@@ -214,6 +219,14 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
             "trg_knowledge_mastery_access",
             "trg_quiz_attempts_access",
             "trg_quiz_attempts_mastery",
+            "trg_study_groups_leader",
+            "trg_group_members_leader",
+            "trg_group_courses_member",
+            "trg_group_courses_access",
+            "trg_group_conversations_member",
+            "trg_group_knowledge_points_member",
+            "trg_conversation_knowledge_points_course",
+            "trg_annotations_group",
         }
         missing_trg = required_triggers - triggers
         _ok(not missing_trg, f"缺少触发器：{sorted(missing_trg)}")
@@ -987,6 +1000,82 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
         return "6 个课程分组、32 条边；递归闭包距离正确，环被拒绝"
     report.run("graph.prerequisites", "知识先修图：递归闭包、分组与环检测", tag_prerequisites)
 
+    def group_sharing():
+        # 群组：建群自动成为组长，共享课程后组员才可读该课程的会话
+        group = conn.execute(
+            "INSERT INTO app.study_groups (name, owner_id) VALUES ('verify 小组', %s) "
+            "RETURNING id",
+            (alice["id"],),
+        ).fetchone()
+        leader = conn.execute(
+            "SELECT role FROM app.group_members WHERE group_id = %s AND user_id = %s",
+            (group["id"], alice["id"]),
+        ).fetchone()
+        _ok(leader and leader["role"] == "leader", "建群后缺少组长记录")
+
+        with conn.transaction():
+            course = conn.execute(
+                "INSERT INTO app.courses (code, name, semester, created_by) "
+                "VALUES ('VRF-GRP', 'verify 共享课程', '2026 秋', %s) RETURNING id",
+                (alice["id"],),
+            ).fetchone()
+            conn.execute(
+                "INSERT INTO app.course_members (course_id, user_id, role) "
+                "VALUES (%s, %s, 'owner')",
+                (course["id"], alice["id"]),
+            )
+        source = conn.execute(
+            "SELECT source_id FROM app.conversations "
+            "WHERE course_id IS NOT NULL ORDER BY id LIMIT 1"
+        ).fetchone()
+        conversation = conn.execute(
+            "INSERT INTO app.conversations (source_id, course_id, external_id, title) "
+            "VALUES (%s, %s, 'verify-group-conv', 'verify 共享会话') RETURNING id",
+            (source["source_id"], course["id"]),
+        ).fetchone()
+        message = conn.execute(
+            "INSERT INTO app.messages (conversation_id, seq_no, sender, content) "
+            "VALUES (%s, 1, 'assistant', '共享会话的内容') RETURNING id",
+            (conversation["id"],),
+        ).fetchone()
+
+        before = conn.execute(
+            "SELECT app.can_read_conversation(%s, %s) AS ok",
+            (conversation["id"], bob["id"]),
+        ).fetchone()["ok"]
+        _ok(not before, "未共享时组员不应读到会话")
+
+        conn.execute(
+            "INSERT INTO app.group_members (group_id, user_id, role) "
+            "VALUES (%s, %s, 'member')",
+            (group["id"], bob["id"]),
+        )
+        conn.execute(
+            "INSERT INTO app.group_courses (group_id, course_id, shared_by) "
+            "VALUES (%s, %s, %s)",
+            (group["id"], course["id"], alice["id"]),
+        )
+        after = conn.execute(
+            "SELECT app.can_read_conversation(%s, %s) AS ok",
+            (conversation["id"], bob["id"]),
+        ).fetchone()["ok"]
+        _ok(after, "共享课程后组员仍读不到会话")
+
+        conn.execute(
+            "INSERT INTO app.annotations (message_id, user_id, kind, content, group_id) "
+            "VALUES (%s, %s, 'note', '组内讨论', %s)",
+            (message["id"], bob["id"], group["id"]),
+        )
+        notes = _count(
+            conn,
+            "SELECT count(*) AS n FROM app.annotations WHERE group_id = %s",
+            (group["id"],),
+        )
+        _ok(notes == 1, f"组内讨论应写入 1 条，实际 {notes}")
+        return "建群自动成组长；共享课程后组员可读；组内讨论落库"
+
+    report.run("groups.share", "群组：建群、共享可见性与组内讨论", group_sharing)
+
     def learning_mastery():
         course = conn.execute(
             "SELECT id FROM app.courses WHERE code = 'DB' ORDER BY id LIMIT 1"
@@ -994,15 +1083,13 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
         _ok(course is not None, "缺少 DB 课程")
         tag = conn.execute(
             """
-            SELECT t.id, t.name
-              FROM app.tags t
-              JOIN app.conversation_tags ct ON ct.tag_id = t.id
-              JOIN app.conversations v ON v.id = ct.conversation_id
-             WHERE t.owner_id = %s AND v.course_id = %s
-             ORDER BY t.id
+            SELECT kp.id, kp.name
+              FROM app.knowledge_points kp
+             WHERE kp.course_id = %s
+             ORDER BY kp.id
              LIMIT 1
             """,
-            (alice["id"], course["id"]),
+            (course["id"],),
         ).fetchone()
         _ok(tag is not None, "DB 课程没有可用于出题的知识点")
 
@@ -1016,6 +1103,21 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
             """,
             (alice["id"],),
         ).fetchone()
+        theory_conversation = conn.execute(
+            """
+            INSERT INTO app.conversations
+                (source_id, course_id, external_id, title, started_at, mode)
+            VALUES (%s, %s, %s, 'verify 理论答疑', now(), 'theory')
+            RETURNING id
+            """,
+            (source["id"], course["id"], f"verify-theory-{uuid4().hex}"),
+        ).fetchone()
+        conn.execute(
+            "INSERT INTO app.messages (conversation_id, seq_no, sender, content) "
+            "VALUES (%s, 1, 'assistant', '已载入这门课的理论对话上下文。')",
+            (theory_conversation["id"],),
+        )
+
         conversation = conn.execute(
             """
             INSERT INTO app.conversations
@@ -1033,7 +1135,7 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
         attempt = conn.execute(
             """
             INSERT INTO app.quiz_attempts
-                (user_id, course_id, tag_id, conversation_id, question_message_id,
+                (user_id, course_id, knowledge_point_id, conversation_id, question_message_id,
                  reference_answer, key_points)
             VALUES (%s, %s, %s, %s, %s, '原子性、一致性、隔离性、持久性。', %s)
             RETURNING id
@@ -1060,7 +1162,7 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
         )
         mastery = conn.execute(
             "SELECT score, last_score, sample_count FROM app.knowledge_mastery "
-            "WHERE user_id = %s AND course_id = %s AND tag_id = %s",
+            "WHERE user_id = %s AND course_id = %s AND knowledge_point_id = %s",
             (alice["id"], course["id"], tag["id"]),
         ).fetchone()
         _ok(
@@ -1080,28 +1182,36 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
         )
         _ok(quiz_rows == 1 and theory_rows == 0, "两类对话视图分流不正确")
 
+        # 本次新建的会话尚未提交，t2s_conn 看不到；t2s 视图的作用域用已提交的演示数据验证
         t2s_conn.execute(
             "SELECT set_config('app.user_id', %s, true)", (str(alice["id"]),)
         )
-        alice_theory = _count(
-            t2s_conn, "SELECT count(*) AS n FROM t2s.v_my_theory_conversations"
+        alice_conversations = _count(
+            t2s_conn, "SELECT count(*) AS n FROM t2s.v_my_conversations"
+        )
+        alice_points = _count(
+            t2s_conn, "SELECT count(*) AS n FROM t2s.v_my_knowledge_points"
         )
         t2s_conn.rollback()
         t2s_conn.execute(
             "SELECT set_config('app.user_id', %s, true)", (str(admin["id"]),)
         )
-        admin_theory = _count(
-            t2s_conn, "SELECT count(*) AS n FROM t2s.v_my_theory_conversations"
+        admin_conversations = _count(
+            t2s_conn, "SELECT count(*) AS n FROM t2s.v_my_conversations"
         )
         admin_mastery = _count(
             t2s_conn, "SELECT count(*) AS n FROM t2s.v_my_knowledge_mastery"
         )
         t2s_conn.rollback()
-        _ok(alice_theory >= 1, "alice 的理论对话视图为空")
-        _ok(admin_theory == 0 and admin_mastery == 0, "管理员不应看到他人学习视图")
+        _ok(alice_conversations >= 1 and alice_points >= 1, "alice 的学习视图为空")
+        _ok(
+            admin_conversations == 0 and admin_mastery == 0,
+            "管理员不应看到他人学习视图",
+        )
         return (
             f"出题→评分→掌握度 {mastery['score']}/10；"
-            f"app 视图分流正确；t2s 理论视图 alice={alice_theory} / admin={admin_theory}"
+            f"app 视图分流正确；t2s 会话视图 alice={alice_conversations} / "
+            f"知识点 alice={alice_points} / admin={admin_conversations}"
         )
     report.run("learning.mastery", "AI 学习：两类对话视图与掌握度闭环", learning_mastery)
 

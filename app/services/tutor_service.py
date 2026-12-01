@@ -85,22 +85,21 @@ def course_or_404(conn, user_id: int, course_id: int) -> dict:
 
 
 def knowledge_points(conn, user_id: int, course_id: int) -> list[dict]:
-    """该课程会话上出现过的、属于本人的标签，附带掌握度。"""
+    """该课程的知识点，附带本人的掌握度（未评估为 NULL）。"""
     return conn.execute(
         """
-        SELECT t.id, t.name, t.kind,
-               count(DISTINCT ct.conversation_id) AS conversation_count,
+        SELECT kp.id, kp.name, kp.description, kp.origin,
+               (SELECT count(*)
+                  FROM app.conversation_knowledge_points ckp
+                 WHERE ckp.knowledge_point_id = kp.id) AS conversation_count,
                km.score, km.last_score, km.sample_count
-          FROM app.tags t
-          JOIN app.conversation_tags ct ON ct.tag_id = t.id
-          JOIN app.conversations v ON v.id = ct.conversation_id
+          FROM app.knowledge_points kp
           LEFT JOIN app.knowledge_mastery km
-                 ON km.tag_id = t.id
+                 ON km.knowledge_point_id = kp.id
                 AND km.user_id = %(uid)s
                 AND km.course_id = %(course_id)s
-         WHERE v.course_id = %(course_id)s
-         GROUP BY t.id, t.name, t.kind, km.score, km.last_score, km.sample_count
-         ORDER BY km.score NULLS FIRST, t.name
+         WHERE kp.course_id = %(course_id)s
+         ORDER BY km.score NULLS FIRST, kp.name
         """,
         {"uid": user_id, "course_id": course_id},
     ).fetchall()
@@ -109,12 +108,12 @@ def knowledge_points(conn, user_id: int, course_id: int) -> list[dict]:
 def course_mastery(conn, user_id: int, course_id: int) -> list[dict]:
     return conn.execute(
         """
-        SELECT km.tag_id, t.name, t.kind, km.score, km.last_score,
+        SELECT km.knowledge_point_id, kp.name, kp.origin, km.score, km.last_score,
                km.sample_count, km.updated_at
           FROM app.knowledge_mastery km
-          JOIN app.tags t ON t.id = km.tag_id
+          JOIN app.knowledge_points kp ON kp.id = km.knowledge_point_id
          WHERE km.user_id = %s AND km.course_id = %s
-         ORDER BY km.score ASC, t.name
+         ORDER BY km.score ASC, kp.name
         """,
         (user_id, course_id),
     ).fetchall()
@@ -148,7 +147,7 @@ def _like(value: str) -> str:
     return "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
-def _context_rows(conn, user_id: int, course_id: int, tag_id: int | None, pattern: str | None):
+def _context_rows(conn, user_id: int, course_id: int, knowledge_point_id: int | None, pattern: str | None):
     return conn.execute(
         f"""
         SELECT m.id AS message_id, v.id AS conversation_id, v.title, m.sender,
@@ -160,9 +159,10 @@ def _context_rows(conn, user_id: int, course_id: int, tag_id: int | None, patter
            AND v.mode = 'theory'
            AND s.platform <> 'learning_space'
            AND {_VISIBLE}
-           AND (%(tag_id)s::bigint IS NULL OR EXISTS (
-                SELECT 1 FROM app.conversation_tags ct
-                 WHERE ct.conversation_id = v.id AND ct.tag_id = %(tag_id)s
+           AND (%(knowledge_point_id)s::bigint IS NULL OR EXISTS (
+                SELECT 1 FROM app.conversation_knowledge_points ckp
+                 WHERE ckp.conversation_id = v.id
+                   AND ckp.knowledge_point_id = %(knowledge_point_id)s
            ))
            AND (%(pattern)s::text IS NULL OR m.content ILIKE %(pattern)s ESCAPE '\\')
          ORDER BY m.created_at DESC, m.id DESC
@@ -171,7 +171,7 @@ def _context_rows(conn, user_id: int, course_id: int, tag_id: int | None, patter
         {
             "uid": user_id,
             "course_id": course_id,
-            "tag_id": tag_id,
+            "knowledge_point_id": knowledge_point_id,
             "pattern": pattern,
         },
     ).fetchall()
@@ -194,7 +194,7 @@ def _semantic_rows(
     conn,
     user_id: int,
     course_id: int,
-    tag_id: int | None,
+    knowledge_point_id: int | None,
     vector: list[float],
     limit: int = MAX_SNIPPETS,
 ) -> list[dict]:
@@ -212,9 +212,10 @@ def _semantic_rows(
                AND v.mode = 'theory'
                AND s.platform <> 'learning_space'
                AND {_VISIBLE}
-               AND (%(tag_id)s::bigint IS NULL OR EXISTS (
-                    SELECT 1 FROM app.conversation_tags ct
-                     WHERE ct.conversation_id = v.id AND ct.tag_id = %(tag_id)s
+               AND (%(knowledge_point_id)s::bigint IS NULL OR EXISTS (
+                    SELECT 1 FROM app.conversation_knowledge_points ckp
+                     WHERE ckp.conversation_id = v.id
+                       AND ckp.knowledge_point_id = %(knowledge_point_id)s
                ))
              ORDER BY m.embedding <=> %(vector)s::vector
              LIMIT %(ann_limit)s
@@ -227,7 +228,7 @@ def _semantic_rows(
     params = {
         "uid": user_id,
         "course_id": course_id,
-        "tag_id": tag_id,
+        "knowledge_point_id": knowledge_point_id,
         "vector": embedding_service.vector_literal(vector),
         "ann_limit": ann_limit,
         "limit": limit,
@@ -264,28 +265,28 @@ def build_context(
     user_id: int,
     course_id: int,
     *,
-    tag_id: int | None = None,
+    knowledge_point_id: int | None = None,
     query: str | None = None,
 ) -> dict:
     pattern = _like(query.strip()[:100]) if query and query.strip() else None
-    rows = _context_rows(conn, user_id, course_id, tag_id, pattern)
+    rows = _context_rows(conn, user_id, course_id, knowledge_point_id, pattern)
     if pattern and not rows:
-        rows = _context_rows(conn, user_id, course_id, tag_id, None)
+        rows = _context_rows(conn, user_id, course_id, knowledge_point_id, None)
 
     config = ai_settings_service.get_config(conn)
     query_text = (query or "").strip()
-    if not query_text and tag_id is not None:
-        tag_row = conn.execute(
-            "SELECT name FROM app.tags WHERE id = %s", (tag_id,)
+    if not query_text and knowledge_point_id is not None:
+        point_row = conn.execute(
+            "SELECT name FROM app.knowledge_points WHERE id = %s", (knowledge_point_id,)
         ).fetchone()
-        query_text = tag_row["name"] if tag_row else ""
+        query_text = point_row["name"] if point_row else ""
     semantic: list[dict] = []
     if embedding_service.enabled(config) and query_text:
         vector = embedding_service.embed_query(query_text, config)
         if vector:
             try:
                 semantic = _semantic_rows(
-                    conn, user_id, course_id, tag_id, vector
+                    conn, user_id, course_id, knowledge_point_id, vector
                 )
             except psycopg.Error as exc:
                 logger.warning("语义上下文检索失败，退回词法：%s", exc)
@@ -307,20 +308,20 @@ def build_context(
         SELECT t.name AS knowledge_point, qa.score, qa.feedback,
                mq.content AS question, ma.content AS answer, qa.answered_at
           FROM app.quiz_attempts qa
-          JOIN app.tags t ON t.id = qa.tag_id
+          JOIN app.tags t ON t.id = qa.knowledge_point_id
           JOIN app.messages mq ON mq.id = qa.question_message_id
           LEFT JOIN app.messages ma ON ma.id = qa.answer_message_id
          WHERE qa.user_id = %(uid)s
            AND qa.course_id = %(course_id)s
            AND qa.score IS NOT NULL
-           AND (%(tag_id)s::bigint IS NULL OR qa.tag_id = %(tag_id)s)
+           AND (%(knowledge_point_id)s::bigint IS NULL OR qa.knowledge_point_id = %(knowledge_point_id)s)
          ORDER BY qa.answered_at DESC NULLS LAST
          LIMIT %(limit)s
         """,
         {
             "uid": user_id,
             "course_id": course_id,
-            "tag_id": tag_id,
+            "knowledge_point_id": knowledge_point_id,
             "limit": RECENT_ATTEMPTS,
         },
     ).fetchall()
@@ -561,36 +562,40 @@ def _session(conn, user_id: int, conversation_id: int, *, require_mode: str | No
     return row
 
 
-def _course_tag(conn, user_id: int, course_id: int, tag_id: int) -> dict | None:
+def _course_knowledge_point(
+    conn, user_id: int, course_id: int, knowledge_point_id: int
+) -> dict | None:
     return conn.execute(
         """
-        SELECT t.id, t.name, t.kind, km.score, km.sample_count
-          FROM app.tags t
-          JOIN app.conversation_tags ct ON ct.tag_id = t.id
-          JOIN app.conversations v ON v.id = ct.conversation_id
+        SELECT kp.id, kp.name, kp.description, kp.origin,
+               km.score, km.sample_count
+          FROM app.knowledge_points kp
           LEFT JOIN app.knowledge_mastery km
-                 ON km.tag_id = t.id AND km.user_id = %s AND km.course_id = %s
-         WHERE t.id = %s AND v.course_id = %s
-         LIMIT 1
+                 ON km.knowledge_point_id = kp.id
+                AND km.user_id = %s
+                AND km.course_id = %s
+         WHERE kp.id = %s AND kp.course_id = %s
         """,
-        (user_id, course_id, tag_id, course_id),
+        (user_id, course_id, knowledge_point_id, course_id),
     ).fetchone()
 
 
-def _pick_tag(conn, user_id: int, course_id: int, tag_id: int | None) -> dict:
-    if tag_id is not None:
-        tag = _course_tag(conn, user_id, course_id, tag_id)
-        if tag is None:
-            raise ValidationError("知识点不存在，或没有出现在该课程的会话中")
-        return tag
+def _pick_knowledge_point(
+    conn, user_id: int, course_id: int, knowledge_point_id: int | None
+) -> dict:
+    if knowledge_point_id is not None:
+        point = _course_knowledge_point(conn, user_id, course_id, knowledge_point_id)
+        if point is None:
+            raise ValidationError("知识点不存在，或不属于该课程")
+        return point
     points = knowledge_points(conn, user_id, course_id)
     if not points:
-        raise ValidationError("该课程还没有可用于出题的知识点，请先给会话打上标签")
+        raise ValidationError("该课程还没有知识点，请先在课程页添加或让 AI 提取")
     return points[0]
 
 
 async def create_session(
-    conn, user: dict, *, course_id: int, session_mode: str, tag_id: int | None = None
+    conn, user: dict, *, course_id: int, session_mode: str, knowledge_point_id: int | None = None
 ) -> int:
     if session_mode not in MODES:
         raise ValidationError("会话类型无效")
@@ -598,7 +603,7 @@ async def create_session(
 
     tag = None
     if session_mode == QUIZ:
-        tag = _pick_tag(conn, user["id"], course_id, tag_id)
+        tag = _pick_knowledge_point(conn, user["id"], course_id, knowledge_point_id)
 
     title = (
         f"出题练习 · {course['code']} · {tag['name']}"
@@ -644,7 +649,7 @@ async def create_session(
                 greeting,
             )
     if session_mode == QUIZ and tag is not None:
-        await ask_question(conn, user, conversation_id, tag_id=tag["id"])
+        await ask_question(conn, user, conversation_id, knowledge_point_id=tag["id"])
     return conversation_id
 
 
@@ -694,7 +699,7 @@ async def send_theory_message(conn, user: dict, conversation_id: int, content: s
 
 
 async def ask_question(
-    conn, user: dict, conversation_id: int, tag_id: int | None = None
+    conn, user: dict, conversation_id: int, knowledge_point_id: int | None = None
 ) -> dict:
     session = _session(conn, user["id"], conversation_id, require_mode=QUIZ)
     if session["course_id"] is None:
@@ -706,8 +711,8 @@ async def ask_question(
     ).fetchone()
     if pending is not None:
         raise ValidationError("请先回答当前题目，再生成下一题")
-    tag = _pick_tag(conn, user["id"], session["course_id"], tag_id)
-    context = build_context(conn, user["id"], session["course_id"], tag_id=tag["id"])
+    tag = _pick_knowledge_point(conn, user["id"], session["course_id"], knowledge_point_id)
+    context = build_context(conn, user["id"], session["course_id"], knowledge_point_id=tag["id"])
     config = ai_settings_service.get_config(conn)
 
     if enabled(conn):
@@ -761,7 +766,7 @@ async def ask_question(
         attempt = conn.execute(
             """
             INSERT INTO app.quiz_attempts
-                (user_id, course_id, tag_id, conversation_id, question_message_id,
+                (user_id, course_id, knowledge_point_id, conversation_id, question_message_id,
                  reference_answer, key_points)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
             RETURNING id
@@ -779,7 +784,7 @@ async def ask_question(
     return {
         "attempt_id": attempt["id"],
         "message": message,
-        "tag": tag["name"],
+        "knowledge_point": tag["name"],
         "mode": mode_label(conn),
     }
 
@@ -794,12 +799,12 @@ async def answer_question(
 ) -> dict:
     row = conn.execute(
         """
-        SELECT qa.id, qa.user_id, qa.course_id, qa.tag_id, qa.conversation_id,
+        SELECT qa.id, qa.user_id, qa.course_id, qa.knowledge_point_id, qa.conversation_id,
                qa.question_message_id, qa.reference_answer, qa.key_points,
-               qa.score, t.name AS tag_name,
+               qa.score, kp.name AS tag_name,
                m.content AS question
           FROM app.quiz_attempts qa
-          JOIN app.tags t ON t.id = qa.tag_id
+          JOIN app.knowledge_points kp ON kp.id = qa.knowledge_point_id
           JOIN app.messages m ON m.id = qa.question_message_id
          WHERE qa.id = %s
         """,
@@ -877,9 +882,9 @@ async def answer_question(
         mastery = conn.execute(
             """
             SELECT score, sample_count FROM app.knowledge_mastery
-             WHERE user_id = %s AND course_id = %s AND tag_id = %s
+             WHERE user_id = %s AND course_id = %s AND knowledge_point_id = %s
             """,
-            (user["id"], row["course_id"], row["tag_id"]),
+            (user["id"], row["course_id"], row["knowledge_point_id"]),
         ).fetchone()
 
     return {
@@ -898,10 +903,10 @@ def session_detail(conn, user: dict, conversation_id: int) -> dict:
         """
         SELECT m.id, m.seq_no, m.sender, m.content, m.created_at,
                qa.id AS attempt_id, qa.score, qa.feedback,
-               qa.tag_id, t.name AS knowledge_point
+               qa.knowledge_point_id, kp.name AS knowledge_point
           FROM app.messages m
           LEFT JOIN app.quiz_attempts qa ON qa.question_message_id = m.id
-          LEFT JOIN app.tags t ON t.id = qa.tag_id
+          LEFT JOIN app.knowledge_points kp ON kp.id = qa.knowledge_point_id
          WHERE m.conversation_id = %s
          ORDER BY m.seq_no
         """,
@@ -909,9 +914,9 @@ def session_detail(conn, user: dict, conversation_id: int) -> dict:
     ).fetchall()
     pending = conn.execute(
         """
-        SELECT qa.id, qa.tag_id, t.name AS knowledge_point, m.content AS question
+        SELECT qa.id, qa.knowledge_point_id, kp.name AS knowledge_point, m.content AS question
           FROM app.quiz_attempts qa
-          JOIN app.tags t ON t.id = qa.tag_id
+          JOIN app.knowledge_points kp ON kp.id = qa.knowledge_point_id
           JOIN app.messages m ON m.id = qa.question_message_id
          WHERE qa.conversation_id = %s AND qa.score IS NULL
          ORDER BY qa.id DESC

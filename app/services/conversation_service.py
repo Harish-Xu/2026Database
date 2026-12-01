@@ -72,14 +72,8 @@ def make_snippet(text: str | None, keyword: str | None, limit: int = 170) -> str
 
 
 def _visible_conversations_sql() -> str:
-    """会话可见范围：本人来源，或共享课程成员。"""
-    return """(
-        s.owner_id = %(uid)s
-        OR (v.course_id IS NOT NULL AND EXISTS (
-            SELECT 1 FROM app.course_members cm
-             WHERE cm.course_id = v.course_id AND cm.user_id = %(uid)s
-        ))
-    )"""
+    """会话可见范围：本人来源 / 课程成员 / 群组共享，统一由数据库函数判定。"""
+    return "app.can_read_conversation(v.id, %(uid)s)"
 
 
 def filter_options(conn, user_id: int) -> dict:
@@ -540,15 +534,9 @@ def get_conversation(conn, conversation_id: int, user: dict) -> dict:
           JOIN app.sources s ON s.id = v.source_id
           LEFT JOIN app.courses c ON c.id = v.course_id
          WHERE v.id = %s
-           AND (
-                s.owner_id = %s
-                OR (v.course_id IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM app.course_members cm
-                     WHERE cm.course_id = v.course_id AND cm.user_id = %s
-                ))
-           )
+           AND app.can_read_conversation(v.id, %s)
         """,
-        (conversation_id, user["id"], user["id"]),
+        (conversation_id, user["id"]),
     ).fetchone()
     if row is None:
         raise NotFoundError("会话不存在，或你没有访问权限")
@@ -726,23 +714,28 @@ def conversation_detail(
     sender = sender if sender in SENDERS else None
     q = (q or "").strip()[:100] or None
 
-    params: list[int | str] = [conversation_id]
+    params: dict = {"cid": conversation_id, "uid": user["id"]}
     sender_clause = ""
     if sender:
-        sender_clause = " AND m.sender = %s"
-        params.append(sender)
+        sender_clause = " AND m.sender = %(sender)s"
+        params["sender"] = sender
 
     messages = conn.execute(
         f"""
         SELECT m.id, m.seq_no, m.sender, m.content, m.created_at,
                count(a.id) FILTER (WHERE a.id IS NOT NULL) AS annotation_count
           FROM app.messages m
-          LEFT JOIN app.annotations a ON a.message_id = m.id
-         WHERE m.conversation_id = %s{sender_clause}
+          LEFT JOIN app.annotations a
+            ON a.message_id = m.id
+           AND (
+                a.user_id = %(uid)s
+                OR (a.group_id IS NOT NULL AND app.is_group_member(a.group_id, %(uid)s))
+           )
+         WHERE m.conversation_id = %(cid)s{sender_clause}
          GROUP BY m.id
          ORDER BY m.seq_no
         """,
-        tuple(params),
+        params,
     ).fetchall()
 
     message_ids = [row["id"] for row in messages]
@@ -751,13 +744,20 @@ def conversation_detail(
         for row in conn.execute(
             """
             SELECT a.id, a.message_id, a.user_id, a.kind, a.content, a.status,
-                   a.created_at, a.updated_at, u.display_name
+                   a.created_at, a.updated_at, a.group_id, a.parent_id,
+                   u.display_name, g.name AS group_name,
+                   (a.user_id = %(uid)s) AS is_mine
               FROM app.annotations a
               JOIN app.users u ON u.id = a.user_id
-             WHERE a.message_id = ANY(%s)
+              LEFT JOIN app.study_groups g ON g.id = a.group_id
+             WHERE a.message_id = ANY(%(ids)s)
+               AND (
+                    a.user_id = %(uid)s
+                    OR (a.group_id IS NOT NULL AND app.is_group_member(a.group_id, %(uid)s))
+               )
              ORDER BY a.created_at
             """,
-            (message_ids,),
+            {"ids": message_ids, "uid": user["id"]},
         ).fetchall():
             annotations.setdefault(row["message_id"], []).append(row)
 

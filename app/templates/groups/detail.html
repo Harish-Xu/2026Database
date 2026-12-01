@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block title %}{{ group.name }}{% endblock %}
+{% block page_title %}{{ group.name }}{% endblock %}
+{% block page_subtitle %}{{ '组长' if role == 'leader' else '组员' }} · {{ members | length }} 人 · 创建于 {{ group.created_at | date }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn-ghost" href="/groups">返回群组</a>
+{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="course-detail-head">
+    <div>
+      <p class="course-detail-desc">{{ group.description or '暂无说明。' }}</p>
+      <p class="muted">组长：{{ group.owner_name }}</p>
+    </div>
+    <div class="mini-stats">
+      <div><strong>{{ shared_courses | length }}</strong><span>课程</span></div>
+      <div><strong>{{ shared_conversations | length }}</strong><span>会话</span></div>
+      <div><strong>{{ shared_points | length }}</strong><span>知识点</span></div>
+    </div>
+  </div>
+  {% if role == 'leader' %}
+    <details class="kp-edit">
+      <summary>编辑群组信息</summary>
+      <form method="post" action="/groups/{{ group.id }}/edit" class="kp-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input name="name" value="{{ group.name }}" maxlength="60" required>
+        <input name="description" value="{{ group.description or '' }}" maxlength="500" placeholder="说明（可选）">
+        <button class="btn btn-sm" type="submit">保存</button>
+      </form>
+    </details>
+  {% endif %}
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>成员</h2>
+      <span class="muted">{{ members | length }} 人</span>
+    </div>
+    <ul class="member-list">
+      {% for member in members %}
+        <li class="member-row">
+          <span class="member-avatar">{{ member.display_name[:1] }}</span>
+          <div class="member-main">
+            <strong>{{ member.display_name }}</strong>
+            <small class="mono">@{{ member.username }}</small>
+          </div>
+          <span class="chip {% if member.role == 'leader' %}chip-seal{% else %}chip-soft{% endif %}">{{ '组长' if member.role == 'leader' else '组员' }}</span>
+          {% if role == 'leader' and member.role != 'leader' %}
+            <form method="post" action="/groups/{{ group.id }}/leader">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="member_id" value="{{ member.user_id }}">
+              <button class="btn btn-ghost btn-sm" type="submit"
+                      data-confirm="把组长转给 {{ member.display_name }}？你将变成普通组员。">设为组长</button>
+            </form>
+            <form method="post" action="/groups/{{ group.id }}/members/{{ member.user_id }}/remove"
+                  data-confirm="移除 {{ member.display_name }}？">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-danger btn-sm" type="submit">移除</button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+
+    {% if role == 'leader' %}
+      <form method="post" action="/groups/{{ group.id }}/members" class="kp-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input name="username" list="account-options" required
+               data-account-search data-group="{{ group.id }}"
+               placeholder="搜索账号（用户名或昵称）">
+        <datalist id="account-options"></datalist>
+        <button class="btn btn-sm" type="submit">加入群组</button>
+      </form>
+      <p class="muted hint">输入用户名或昵称即可搜索；只能加入已注册且未在组内的账号。</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>共享课程</h2>
+      <span class="muted">组员只读，可基于共享内容做自己的学习</span>
+    </div>
+    {% if shared_courses %}
+      <ul class="record-list">
+        {% for item in shared_courses %}
+          <li>
+            <div class="record-meta">
+              <span class="chip">{{ item.code }}</span>
+              <span class="muted">{{ item.shared_by_name }} 分享于 {{ item.shared_at | date }}</span>
+            </div>
+            <a class="record-title" href="/courses/{{ item.course_id }}">{{ item.name }}</a>
+            {% if role == 'leader' or item.shared_by == current_user.id %}
+              <form method="post" action="/groups/{{ group.id }}/shares/course/{{ item.course_id }}/remove">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-ghost btn-sm" type="submit">撤销共享</button>
+              </form>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="empty">还没有共享课程。</p>
+    {% endif %}
+    {% if shareable_courses %}
+      <form method="post" action="/groups/{{ group.id }}/shares/course" class="kp-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <select name="course_id">
+          {% for course in shareable_courses %}
+            <option value="{{ course.id }}">{{ course.code }} · {{ course.name }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-sm" type="submit">共享课程</button>
+      </form>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>共享会话</h2>
+    <span class="muted">组员可以直接阅读并参与组内讨论</span>
+  </div>
+  {% if shared_conversations %}
+    <div class="table-wrap">
+      <table class="table table-stack">
+        <thead><tr><th>标题</th><th>课程</th><th>分享者</th><th>时间</th><th></th></tr></thead>
+        <tbody>
+          {% for item in shared_conversations %}
+            <tr>
+              <td data-label="标题"><a class="record-title" href="/conversations/{{ item.conversation_id }}">{{ item.title }}</a></td>
+              <td data-label="课程">{{ item.course_code or '未归类' }}</td>
+              <td data-label="分享者">{{ item.shared_by_name }}</td>
+              <td data-label="时间" class="muted">{{ item.shared_at | date }}</td>
+              <td>
+                {% if role == 'leader' or item.shared_by == current_user.id %}
+                  <form method="post" action="/groups/{{ group.id }}/shares/conversation/{{ item.conversation_id }}/remove">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="btn btn-ghost btn-sm" type="submit">撤销</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty">还没有共享会话。也可以在会话详情页直接分享。</p>
+  {% endif %}
+  {% if shareable_conversations %}
+    <form method="post" action="/groups/{{ group.id }}/shares/conversation" class="kp-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <select name="conversation_id">
+        {% for item in shareable_conversations %}
+          <option value="{{ item.id }}">{{ item.course_code or '未归类' }} · {{ item.title[:40] }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-sm" type="submit">共享会话</button>
+    </form>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>共享知识点</h2>
+    <span class="muted">跨课程共享给组员复习</span>
+  </div>
+  {% if shared_points %}
+    <ul class="record-list">
+      {% for item in shared_points %}
+        <li>
+          <div class="record-meta">
+            <span class="chip">{{ item.course_code }}</span>
+            <span class="muted">{{ item.shared_by_name }} 分享于 {{ item.shared_at | date }}</span>
+          </div>
+          <strong>{{ item.name }}</strong>
+          {% if role == 'leader' or item.shared_by == current_user.id %}
+            <form method="post" action="/groups/{{ group.id }}/shares/knowledge_point/{{ item.knowledge_point_id }}/remove">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-ghost btn-sm" type="submit">撤销共享</button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">还没有共享知识点。</p>
+  {% endif %}
+  {% if shareable_points %}
+    <form method="post" action="/groups/{{ group.id }}/shares/knowledge_point" class="kp-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <select name="knowledge_point_id">
+        {% for item in shareable_points %}
+          <option value="{{ item.id }}">{{ item.course_code }} · {{ item.name }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-sm" type="submit">共享知识点</button>
+    </form>
+  {% endif %}
+</section>
+
+{% if role == 'leader' %}
+  <section class="panel danger-zone">
+    <div>
+      <h2>删除群组</h2>
+      <p class="muted">删除群组不会删除课程、会话或知识点本身，只会解除共享。</p>
+    </div>
+    <form method="post" action="/groups/{{ group.id }}/delete"
+          data-confirm="确定删除群组「{{ group.name }}」？">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-danger" type="submit">删除群组</button>
+    </form>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/group-search.js?v={{ asset_version }}"></script>
+{% endblock %}

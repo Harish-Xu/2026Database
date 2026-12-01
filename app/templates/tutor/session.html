@@ -67,7 +67,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label class="field">
         <span>下一个知识点</span>
-        <select name="tag_id">
+        <select name="knowledge_point_id">
           {% for point in knowledge_points %}
             <option value="{{ point.id }}">
               {{ point.name }}{% if point.score is not none %}（{{ point.score }}/10）{% else %}（未评估）{% endif %}

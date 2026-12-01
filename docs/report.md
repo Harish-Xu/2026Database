@@ -12,7 +12,7 @@
 
 本项目实现了一个以“聊天记录”为核心的关系数据库应用系统。系统把 Qoder、ChatGPT、DeepSeek 等平台的问答导出文件解析为统一格式，按课程、来源、标签组织；支持中文检索、会话上下文、批注、间隔复习、统计导出，并额外实现了受数据库只读权限视图保护的 Text2SQL 页面。
 
-数据库包含 20 张表（12 张基线表 + 8 张迁移新增表）、18 个只读权限视图、13 个触发器、65 个索引、多组唯一/检查/外键约束；应用层使用参数化 SQL 与显式事务，不依赖 ORM。导入流水线采用“解析 → 校验 → 持久化预览 → 单事务确认 → 查重”的结构，并在文件导入之外提供平台原生导出适配、采集令牌 + Bearer 接口与 MV3 浏览器扩展。标签之间还维护一张有向无环的先修关系图，用递归 CTE 做环检测、闭包与最短路径查询；另在隔离事务中用 RLS 与应用层 WHERE、`security_barrier` 视图做同规则对比实验。审计触发器只记录对象、主键与变更列名，不保存字段值，消息与批注表不开启审计；管理员观测页只展示 PostgreSQL 统计视图与白名单执行计划，不提供任意 SQL 输入。另提供 Windows / macOS 桌面个人版安装包：内置裁剪后的 PostgreSQL 16 与 PyInstaller sidecar，首次启动自动建库并创建本地管理员，数据只保存在本机；同一 Wi-Fi 下手机可扫码访问同一实例，数据库端口永不对外。系统通过 441 个自动化测试、12 项浏览器 E2E 与 43 项端到端验收检查，覆盖 schema、权限、导入幂等、中文检索、全局搜索、统计、批注复习与 FSRS 调度、整理建议、知识先修图、离线同步、导出、Text2SQL 安全、命令行与 MCP 接口、令牌作用域、RLS 隔离一致性、审计元数据边界、数据库观测与事务回滚。
+数据库包含 27 张表（12 张基线表 + 15 张迁移新增表）、22 个只读权限视图、21 个触发器、83 个索引、多组唯一/检查/外键约束；应用层使用参数化 SQL 与显式事务，不依赖 ORM。导入流水线采用“解析 → 校验 → 持久化预览 → 单事务确认 → 查重”的结构，并在文件导入之外提供平台原生导出适配、采集令牌 + Bearer 接口与 MV3 浏览器扩展。标签之间还维护一张有向无环的先修关系图，用递归 CTE 做环检测、闭包与最短路径查询；另在隔离事务中用 RLS 与应用层 WHERE、`security_barrier` 视图做同规则对比实验。审计触发器只记录对象、主键与变更列名，不保存字段值，消息与批注表不开启审计；管理员观测页只展示 PostgreSQL 统计视图与白名单执行计划，不提供任意 SQL 输入。另提供 Windows / macOS 桌面个人版安装包：内置裁剪后的 PostgreSQL 16 与 PyInstaller sidecar，首次启动自动建库并创建本地管理员，数据只保存在本机；同一 Wi-Fi 下手机可扫码访问同一实例，数据库端口永不对外。系统通过 454 个自动化测试、12 项浏览器 E2E 与 43 项端到端验收检查，覆盖 schema、权限、导入幂等、中文检索、全局搜索、统计、批注复习与 FSRS 调度、整理建议、知识先修图、离线同步、导出、Text2SQL 安全、命令行与 MCP 接口、令牌作用域、RLS 隔离一致性、审计元数据边界、数据库观测与事务回滚。
 
 ---
 
@@ -142,7 +142,7 @@
 
 ### 5.1 关系模式
 
-20 张表位于 `app` schema（12 张基线表 + 8 张迁移新增表）：
+27 张表位于 `app` schema（12 张基线表 + 15 张迁移新增表）：
 
 1. `users`：账号、PBKDF2 哈希、显示名、系统角色、启停状态。
 2. `courses`：课程编号、名称、学期、教师、创建者。
@@ -215,14 +215,14 @@
 
 | 对象 | 数量 | 说明 | 位置 |
 | --- | --- | --- | --- |
-| 基表 | 20 | 12 张基线表 + 8 张迁移新增（复习流水、令牌、先修边、审计、引导、掌握度、答题、AI 设置） | `sql/schema.sql`、`sql/migrations/` |
-| 只读权限视图 | 18 | 全部 `security_barrier`，按 `app.user_id` 过滤 | `sql/views.sql` |
-| 触发器 | 13 | 唯一 owner、先修无环、掌握度聚合、审计、序号校验 | schema + 迁移 |
-| 函数 | 12 | 多为 `SECURITY DEFINER`，只暴露必要权限 | schema + 迁移 |
-| 索引 | 65 | B-tree、部分唯一、GIN(`pg_trgm`)、HNSW(`vector`) | schema + 迁移 |
-| 迁移 | 基线 + 14 | 001–014 编号连续，记录于 `meta.schema_migrations` | `sql/migrations/` |
+| 基表 | 27 | 12 张基线 + 15 张迁移新增（复习流水、令牌、先修边、审计、引导、掌握度、答题、AI 设置、群组与知识点） | `sql/schema.sql`、`sql/migrations/` |
+| 只读权限视图 | 22 | 全部 `security_barrier`，按 `app.user_id` 过滤 | `sql/views.sql` |
+| 触发器 | 21 | 唯一 owner、先修无环、掌握度聚合、审计、序号校验 | schema + 迁移 |
+| 函数 | 22 | 多为 `SECURITY DEFINER`，只暴露必要权限 | schema + 迁移 |
+| 索引 | 83 | B-tree、部分唯一、GIN(`pg_trgm`)、HNSW(`vector`) | schema + 迁移 |
+| 迁移 | 基线 + 15 | 001–015 编号连续，记录于 `meta.schema_migrations` | `sql/migrations/` |
 | 数据库角色 | 2 | `ls_app`（仅 DML）/ `t2s_reader`（只读视图） | `sql/roles.sql` |
-| 验收项 | 43 | 约束、权限、事务、检索、Text2SQL | `scripts/verify.py` |
+| 验收项 | 44 | 约束、权限、事务、检索、Text2SQL | `scripts/verify.py` |
 
 ### 6.2 功能与数据库对象的对应关系
 
@@ -335,8 +335,8 @@ mock 只覆盖固定问法，Q18–Q30 的换问法、聚合与排名问题会�
 
 ```text
 262 unit tests
-179 integration tests
-441 total, all passed
+192 integration tests
+454 total, all passed
 ```
 
 - 单元：密码哈希/校验、CSRF、登录限流窗口与过期、会话签发时间、生产环境密钥守卫、Cookie 标志与安全响应头、FSRS 初始间隔/评分增长/遗忘与难度边界/保持率与上限、JSON/Markdown/裸文本与三种平台原生导出解析、字段校验、去重分类、Text2SQL AST 守卫（嵌套 DML、表函数、锁、字面量误伤）、EXPLAIN 预检、评测集加载/结果规范化/指标计算、RRF 融合、向量字面量/维度校验、整理建议的模式切换/标签清洗/摘要截断/Prompt 结构、mock 规则、MCP JSON-RPC 协议/工具过滤/输出格式、CLI 文档改写与输出、RLS 执行计划摘要、PWA 资产、MV3 扩展契约、引导/撤销/错误页/静态缓存与性能预算。
@@ -349,22 +349,22 @@ mock 只覆盖固定问法，Q18–Q30 的换问法、聚合与排名问题会�
 
 同一套检查在 GitHub Actions 中自动执行：`.github/workflows/ci.yml` 以 `pgvector/pgvector:pg16` 启动 PostgreSQL 服务，并用 `uv sync --frozen` 安装锁定依赖；随后运行 `uv lock --check`、Ruff、pyright、`init_db.py --reset`、`seed_demo.py`、`pytest` 与 `verify.py`。CI 显式关闭大模型调用（`TEXT2SQL_MODE=mock`、`EMBEDDING_MODE=off`、`SUGGEST_MODE=off`），保证离线可重复；测试 JUnit 与验收 JSON 作为构建产物上传，失败时也能回看证据。推送与 PR 都会触发，并用 concurrency 取消同一分支的旧任务。
 
-浏览器 E2E 使用 `@playwright/test`，配置见 `playwright.config.mjs`，用例在 `tests/e2e/app.spec.mjs`（12 项）：匿名访问跳转登录、学生“今天”页与最近会话、课程成员与课程会话、会话阅读与 `Ctrl+K` 全局搜索、会话列表游标翻页与回退、粘贴预览不直接入库、Text2SQL 示例查询、只读成员 403 说明页、管理员观测与执行计划切换、390px 手机端无横向溢出且注册 manifest。每个用例收集控制台错误与页面异常（bob 的 403 资源错误单独放行），失败时保留 trace 与截图。CI 在验收之后安装 Chromium，启动 `uvicorn` 并轮询 `/healthz`，再执行 `npx playwright test`，JUnit 随构件上传；应用日志在失败时输出。
+浏览器 E2E 使用 `@playwright/test`，配置见 `playwright.config.mjs`，用例在 `tests/e2e/app.spec.mjs`（15 项）：匿名访问跳转登录、学生“今天”页与最近会话、课程成员与课程会话、会话阅读与 `Ctrl+K` 全局搜索、会话列表游标翻页与回退、粘贴预览不直接入库、Text2SQL 示例查询、只读成员 403 说明页、管理员观测与执行计划切换、390px 手机端无横向溢出且注册 manifest。每个用例收集控制台错误与页面异常（bob 的 403 资源错误单独放行），失败时保留 trace 与截图。CI 在验收之后安装 Chromium，启动 `uvicorn` 并轮询 `/healthz`，再执行 `npx playwright test`，JUnit 随构件上传；应用日志在失败时输出。
 
 统计的实时聚合与物化视图另做独立实验（`scripts/stats_experiment.py`）：在回滚事务内创建带唯一索引的 `mv_course_stats`，对比两者结果、计划与中位耗时；随后插入一条临时会话消息，确认物化视图保持旧值，`REFRESH` 后重新一致。本地演示库一次运行中，实时聚合 0.47 ms、物化视图 0.24 ms（约 2 倍），全量刷新 5.1 ms；演示规模下差距有限，但计划中消除了多表连接与去重聚合，数据增长后收益会更明显。CI 同样执行该实验并上传 JSON，事务结束后不残留实验对象。
 
 ### 10.2 端到端验收
 
-`scripts/verify.py` 在演示库上执行 43 项检查，所有写操作放在外层事务中，最后主动回滚：
+`scripts/verify.py` 在演示库上执行 44 项检查，所有写操作放在外层事务中，最后主动回滚：
 
 ```text
-结果：43/43 PASS，0 FAIL，耗时约 1–4 秒
+结果：44/44 PASS，0 FAIL，耗时约 1–4 秒
 报告：data/verification/report.json
 ```
 
 检查项包括：
 
-- 20 张表、18 个 `t2s` 视图、主外键/唯一/检查约束、65 个索引与 13 个触发器；标签唯一索引与数据一致性
+- 27 张表、22 个 `t2s` 视图、主外键/唯一/检查约束、83 个索引与 21 个触发器；标签唯一索引与数据一致性
 - 演示数据规模、密码哈希、角色边界
 - 重复导入 0 新增 / 84 跳过、损坏文件拒绝、ChatGPT/Qoder/DeepSeek 原生导出适配
 - 关键词检索、课程/标签筛选、上下文与批注内联、全局搜索隔离、pgvector 混合检索与管理员 0 结果
@@ -497,7 +497,7 @@ npx tauri build --bundles nsis
 | `extension/` | Chrome MV3 扩展、隐私说明与回退指引 |
 | `desktop/` | Tauri v2 个人版桌面壳：内置 PostgreSQL/sidecar 编排、托盘、局域网共享、`--smoke` 自检 |
 | `packaging/` | PostgreSQL 裁剪/源码构建、pgvector、sidecar 打包、资源汇总与体积报告 |
-| `scripts/verify.py` | 43 项端到端验收 |
+| `scripts/verify.py` | 44 项端到端验收 |
 | `scripts/rls_experiment.py` | 隔离对比实验 CLI 与 JSON 报告 |
 | `scripts/extension_smoke.mjs` | 扩展提取与发送契约冒烟 |
 | `docs/design.md` | 数据库设计详解 |

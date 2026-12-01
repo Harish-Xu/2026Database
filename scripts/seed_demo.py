@@ -88,6 +88,42 @@ DEMO_TAG_EDGES = [
 ]
 
 
+def seed_knowledge_points(conn) -> int:
+    """把演示数据里会话上的标签提升为课程知识点，并建立会话关联。
+
+    知识点属于课程，课程成员天然共享；这里让每门课的演示会话都有可讲、可出题的单元。
+    """
+    conn.execute(
+        """
+        INSERT INTO app.knowledge_points (course_id, name, origin, created_by)
+        SELECT DISTINCT v.course_id, btrim(t.name), 'manual', t.owner_id
+          FROM app.tags t
+          JOIN app.conversation_tags ct ON ct.tag_id = t.id
+          JOIN app.conversations v ON v.id = ct.conversation_id
+         WHERE v.course_id IS NOT NULL
+           AND length(btrim(t.name)) > 0
+        ON CONFLICT DO NOTHING
+        """
+    )
+    conn.execute(
+        """
+        INSERT INTO app.conversation_knowledge_points
+            (conversation_id, knowledge_point_id, origin, created_by)
+        SELECT ct.conversation_id, kp.id, 'manual', t.owner_id
+          FROM app.conversation_tags ct
+          JOIN app.tags t ON t.id = ct.tag_id
+          JOIN app.conversations v ON v.id = ct.conversation_id
+          JOIN app.knowledge_points kp
+            ON kp.course_id = v.course_id
+           AND lower(btrim(kp.name)) = lower(btrim(t.name))
+         WHERE v.course_id IS NOT NULL
+        ON CONFLICT DO NOTHING
+        """
+    )
+    row = conn.execute("SELECT count(*) AS n FROM app.knowledge_points").fetchone()
+    return row["n"]
+
+
 def seed_tag_edges(conn, user_id: int) -> int:
     names = {name for pair in DEMO_TAG_EDGES for name in pair}
     rows = conn.execute(
@@ -360,6 +396,9 @@ def main() -> int:
 
         annotation_count, review_count = seed_annotations(conn, user_ids)
         print(f"seeded annotations: {annotation_count}, review items: {review_count}")
+
+        knowledge_point_count = seed_knowledge_points(conn)
+        print(f"seeded knowledge points: {knowledge_point_count}")
 
         edge_count = seed_tag_edges(conn, user_ids["alice"])
         print(f"seeded tag prerequisites: {edge_count}")

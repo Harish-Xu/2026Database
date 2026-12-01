@@ -65,6 +65,7 @@
         <span class="nav-label">学习主线</span>
         <a class="nav-link {% if active_path == '/dashboard' %}active{% endif %}" href="/dashboard" {% if active_path == '/dashboard' %}aria-current="page"{% endif %}>今天</a>
         <a class="nav-link {% if active_path.startswith('/courses') %}active{% endif %}" href="/courses" {% if active_path.startswith('/courses') %}aria-current="page"{% endif %}>课程</a>
+        <a class="nav-link {% if active_path.startswith('/groups') %}active{% endif %}" href="/groups" {% if active_path.startswith('/groups') %}aria-current="page"{% endif %}>群组</a>
         <a class="nav-link {% if active_path.startswith('/conversations') %}active{% endif %}" href="/conversations" {% if active_path.startswith('/conversations') %}aria-current="page"{% endif %}>会话</a>
         <a class="nav-link {% if active_path.startswith('/reviews') or active_path.startswith('/annotations') %}active{% endif %}" href="/reviews" {% if active_path.startswith('/reviews') or active_path.startswith('/annotations') %}aria-current="page"{% endif %}>复习</a>
         <a class="nav-link {% if active_path.startswith('/text2sql') %}active{% endif %}" href="/text2sql" {% if active_path.startswith('/text2sql') %}aria-current="page"{% endif %}>数据库</a>

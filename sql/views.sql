@@ -53,11 +53,7 @@ FROM app.conversations conv
 JOIN app.sources s ON s.id = conv.source_id
 LEFT JOIN app.courses co ON co.id = conv.course_id
 CROSS JOIN me
-WHERE s.owner_id = me.uid
-   OR (conv.course_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM app.course_members cm
-         WHERE cm.course_id = conv.course_id AND cm.user_id = me.uid
-   ));
+WHERE app.can_read_conversation(conv.id, me.uid);
 
 -- 当前用户可访问的消息
 CREATE OR REPLACE VIEW t2s.v_my_messages WITH (security_barrier = true) AS
@@ -79,11 +75,7 @@ JOIN app.conversations conv ON conv.id = m.conversation_id
 JOIN app.sources s ON s.id = conv.source_id
 LEFT JOIN app.courses co ON co.id = conv.course_id
 CROSS JOIN me
-WHERE s.owner_id = me.uid
-   OR (conv.course_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM app.course_members cm
-         WHERE cm.course_id = conv.course_id AND cm.user_id = me.uid
-   ));
+WHERE app.can_read_conversation(conv.id, me.uid);
 
 -- 当前用户自己的标签
 CREATE OR REPLACE VIEW t2s.v_my_tags WITH (security_barrier = true) AS
@@ -120,11 +112,7 @@ JOIN app.conversations conv ON conv.id = ct.conversation_id
 JOIN app.sources s ON s.id = conv.source_id
 JOIN app.users u ON u.id = ct.created_by
 CROSS JOIN me
-WHERE s.owner_id = me.uid
-   OR (conv.course_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM app.course_members cm
-         WHERE cm.course_id = conv.course_id AND cm.user_id = me.uid
-   ));
+WHERE app.can_read_conversation(conv.id, me.uid);
 
 -- 当前用户可访问会话上的批注
 CREATE OR REPLACE VIEW t2s.v_my_annotations WITH (security_barrier = true) AS
@@ -144,19 +132,23 @@ SELECT a.id AS annotation_id,
        conv.title AS conversation_title,
        co.name AS course_name,
        u.display_name AS author_name,
-       (a.user_id = me.uid) AS is_mine
+       (a.user_id = me.uid) AS is_mine,
+       a.group_id,
+       a.parent_id,
+       g.name AS group_name
 FROM app.annotations a
 JOIN app.messages m ON m.id = a.message_id
 JOIN app.conversations conv ON conv.id = m.conversation_id
 JOIN app.sources s ON s.id = conv.source_id
 LEFT JOIN app.courses co ON co.id = conv.course_id
+LEFT JOIN app.study_groups g ON g.id = a.group_id
 JOIN app.users u ON u.id = a.user_id
 CROSS JOIN me
-WHERE s.owner_id = me.uid
-   OR (conv.course_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM app.course_members cm
-         WHERE cm.course_id = conv.course_id AND cm.user_id = me.uid
-   ));
+WHERE app.can_read_conversation(conv.id, me.uid)
+  AND (
+        a.user_id = me.uid
+        OR (a.group_id IS NOT NULL AND app.is_group_member(a.group_id, me.uid))
+  );
 
 -- 当前用户自己的复习项
 CREATE OR REPLACE VIEW t2s.v_my_review_items WITH (security_barrier = true) AS
@@ -183,17 +175,7 @@ JOIN app.conversations conv ON conv.id = m.conversation_id
 LEFT JOIN app.courses co ON co.id = conv.course_id
 CROSS JOIN me
 WHERE ri.user_id = me.uid
-  AND (
-        EXISTS (
-            SELECT 1
-              FROM app.sources s
-             WHERE s.id = conv.source_id AND s.owner_id = me.uid
-        )
-        OR (conv.course_id IS NOT NULL AND EXISTS (
-            SELECT 1 FROM app.course_members cm
-             WHERE cm.course_id = conv.course_id AND cm.user_id = me.uid
-        ))
-  );
+  AND app.can_read_conversation(conv.id, me.uid);
 
 -- 课程维度统计
 CREATE OR REPLACE VIEW t2s.v_my_course_stats WITH (security_barrier = true) AS
@@ -203,9 +185,8 @@ WITH me AS (
 accessible AS (
     SELECT c.id, c.code, c.name, c.semester
     FROM app.courses c
-    JOIN app.course_members cm ON cm.course_id = c.id
     CROSS JOIN me
-    WHERE cm.user_id = me.uid
+    WHERE app.can_read_course(c.id, me.uid)
 )
 SELECT a.id AS course_id,
        a.code,
@@ -412,11 +393,16 @@ SELECT v.id AS conversation_id,
        (SELECT coalesce(array_agg(t.name ORDER BY t.name), '{}')
           FROM app.conversation_tags ct
           JOIN app.tags t ON t.id = ct.tag_id
-         WHERE ct.conversation_id = v.id) AS tag_names
+         WHERE ct.conversation_id = v.id) AS tag_names,
+       (SELECT coalesce(array_agg(kp.name ORDER BY kp.name), '{}')
+          FROM app.conversation_knowledge_points ckp
+          JOIN app.knowledge_points kp ON kp.id = ckp.knowledge_point_id
+         WHERE ckp.conversation_id = v.id) AS knowledge_point_names
 FROM app.conversations v
 JOIN app.sources s ON s.id = v.source_id
 LEFT JOIN app.courses co ON co.id = v.course_id
-WHERE v.mode = 'theory';
+WHERE v.mode = 'theory'
+  AND s.platform = 'learning_space';
 
 CREATE OR REPLACE VIEW app.v_quiz_dialogues AS
 SELECT v.id AS conversation_id,
@@ -444,11 +430,43 @@ SELECT v.id AS conversation_id,
        (SELECT coalesce(array_agg(t.name ORDER BY t.name), '{}')
           FROM app.conversation_tags ct
           JOIN app.tags t ON t.id = ct.tag_id
-         WHERE ct.conversation_id = v.id) AS tag_names
+         WHERE ct.conversation_id = v.id) AS tag_names,
+       (SELECT coalesce(array_agg(kp.name ORDER BY kp.name), '{}')
+          FROM app.conversation_knowledge_points ckp
+          JOIN app.knowledge_points kp ON kp.id = ckp.knowledge_point_id
+         WHERE ckp.conversation_id = v.id) AS knowledge_point_names
 FROM app.conversations v
 JOIN app.sources s ON s.id = v.source_id
 LEFT JOIN app.courses co ON co.id = v.course_id
-WHERE v.mode = 'quiz';
+WHERE v.mode = 'quiz'
+  AND s.platform = 'learning_space';
+
+-- 导入的资料（来自外部平台），不参与掌握度
+CREATE OR REPLACE VIEW app.v_imported_conversations AS
+SELECT v.id AS conversation_id,
+       v.course_id,
+       co.code AS course_code,
+       co.name AS course_name,
+       s.owner_id,
+       s.platform,
+       v.title,
+       v.started_at,
+       v.ended_at,
+       v.created_at,
+       (SELECT count(*) FROM app.messages m WHERE m.conversation_id = v.id) AS message_count,
+       (SELECT max(m.created_at) FROM app.messages m WHERE m.conversation_id = v.id) AS last_message_at,
+       (SELECT coalesce(array_agg(t.name ORDER BY t.name), '{}')
+          FROM app.conversation_tags ct
+          JOIN app.tags t ON t.id = ct.tag_id
+         WHERE ct.conversation_id = v.id) AS tag_names,
+       (SELECT coalesce(array_agg(kp.name ORDER BY kp.name), '{}')
+          FROM app.conversation_knowledge_points ckp
+          JOIN app.knowledge_points kp ON kp.id = ckp.knowledge_point_id
+         WHERE ckp.conversation_id = v.id) AS knowledge_point_names
+FROM app.conversations v
+JOIN app.sources s ON s.id = v.source_id
+LEFT JOIN app.courses co ON co.id = v.course_id
+WHERE s.platform <> 'learning_space';
 
 -- 当前用户可访问的理论学习对话
 CREATE OR REPLACE VIEW t2s.v_my_theory_conversations WITH (security_barrier = true) AS
@@ -465,14 +483,11 @@ SELECT d.conversation_id,
        d.ended_at,
        d.message_count,
        d.last_message_at,
-       d.tag_names
+       d.tag_names,
+       d.knowledge_point_names
 FROM app.v_theory_dialogues d
 CROSS JOIN me
-WHERE d.owner_id = me.uid
-   OR (d.course_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM app.course_members cm
-         WHERE cm.course_id = d.course_id AND cm.user_id = me.uid
-   ));
+WHERE app.can_read_conversation(d.conversation_id, me.uid);
 
 -- 当前用户可访问的出题练习对话，附带答题统计
 CREATE OR REPLACE VIEW t2s.v_my_quiz_conversations WITH (security_barrier = true) AS
@@ -492,14 +507,32 @@ SELECT d.conversation_id,
        d.attempt_count,
        d.avg_score,
        d.last_answered_at,
-       d.tag_names
+       d.tag_names,
+       d.knowledge_point_names
 FROM app.v_quiz_dialogues d
 CROSS JOIN me
-WHERE d.owner_id = me.uid
-   OR (d.course_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM app.course_members cm
-         WHERE cm.course_id = d.course_id AND cm.user_id = me.uid
-   ));
+WHERE app.can_read_conversation(d.conversation_id, me.uid);
+
+-- 当前用户可访问的导入资料
+CREATE OR REPLACE VIEW t2s.v_my_imported_conversations WITH (security_barrier = true) AS
+WITH me AS (
+    SELECT nullif(current_setting('app.user_id', true), '')::bigint AS uid
+)
+SELECT d.conversation_id,
+       d.title,
+       d.course_id,
+       d.course_code,
+       d.course_name,
+       d.platform AS source_platform,
+       d.started_at,
+       d.ended_at,
+       d.message_count,
+       d.last_message_at,
+       d.tag_names,
+       d.knowledge_point_names
+FROM app.v_imported_conversations d
+CROSS JOIN me
+WHERE app.can_read_conversation(d.conversation_id, me.uid);
 
 -- 当前用户的知识点掌握度
 CREATE OR REPLACE VIEW t2s.v_my_knowledge_mastery WITH (security_barrier = true) AS
@@ -510,19 +543,78 @@ SELECT km.id AS mastery_id,
        km.course_id,
        co.code AS course_code,
        co.name AS course_name,
-       km.tag_id,
-       t.name AS knowledge_point,
-       t.kind AS tag_kind,
+       km.knowledge_point_id,
+       kp.name AS knowledge_point,
+       kp.origin AS knowledge_point_origin,
        km.score,
        km.last_score,
        km.sample_count,
        km.updated_at
 FROM app.knowledge_mastery km
 JOIN app.courses co ON co.id = km.course_id
-JOIN app.tags t ON t.id = km.tag_id
+JOIN app.knowledge_points kp ON kp.id = km.knowledge_point_id
 CROSS JOIN me
 WHERE km.user_id = me.uid
-  AND EXISTS (
-        SELECT 1 FROM app.course_members cm
-         WHERE cm.course_id = km.course_id AND cm.user_id = me.uid
-  );
+  AND app.can_read_course(km.course_id, me.uid);
+
+-- 当前用户可访问的知识点
+CREATE OR REPLACE VIEW t2s.v_my_knowledge_points WITH (security_barrier = true) AS
+WITH me AS (
+    SELECT nullif(current_setting('app.user_id', true), '')::bigint AS uid
+)
+SELECT kp.id AS knowledge_point_id,
+       kp.course_id,
+       co.code AS course_code,
+       co.name AS course_name,
+       kp.name AS knowledge_point,
+       kp.description,
+       kp.origin,
+       kp.created_at,
+       (SELECT count(*)
+          FROM app.conversation_knowledge_points ckp
+         WHERE ckp.knowledge_point_id = kp.id) AS conversation_count,
+       (SELECT round(avg(qa.score)::numeric, 1)
+          FROM app.quiz_attempts qa
+         WHERE qa.knowledge_point_id = kp.id AND qa.user_id = me.uid
+           AND qa.score IS NOT NULL) AS my_avg_score
+FROM app.knowledge_points kp
+JOIN app.courses co ON co.id = kp.course_id
+CROSS JOIN me
+WHERE app.can_read_knowledge_point(kp.id, me.uid);
+
+-- 当前用户所在的群组
+CREATE OR REPLACE VIEW t2s.v_my_groups WITH (security_barrier = true) AS
+WITH me AS (
+    SELECT nullif(current_setting('app.user_id', true), '')::bigint AS uid
+)
+SELECT g.id AS group_id,
+       g.name AS group_name,
+       g.owner_id,
+       gm.role AS my_role,
+       g.created_at,
+       (SELECT count(*) FROM app.group_members x WHERE x.group_id = g.id) AS member_count,
+       (SELECT count(*) FROM app.group_courses x WHERE x.group_id = g.id) AS course_count,
+       (SELECT count(*) FROM app.group_conversations x WHERE x.group_id = g.id) AS conversation_count,
+       (SELECT count(*) FROM app.group_knowledge_points x WHERE x.group_id = g.id) AS knowledge_point_count
+FROM app.study_groups g
+JOIN app.group_members gm ON gm.group_id = g.id
+CROSS JOIN me
+WHERE gm.user_id = me.uid;
+
+-- 当前用户所在群组的成员
+CREATE OR REPLACE VIEW t2s.v_my_group_members WITH (security_barrier = true) AS
+WITH me AS (
+    SELECT nullif(current_setting('app.user_id', true), '')::bigint AS uid
+)
+SELECT gm.group_id,
+       g.name AS group_name,
+       gm.user_id,
+       u.username,
+       u.display_name,
+       gm.role,
+       gm.joined_at
+FROM app.group_members gm
+JOIN app.study_groups g ON g.id = gm.group_id
+JOIN app.users u ON u.id = gm.user_id
+CROSS JOIN me
+WHERE app.is_group_member(gm.group_id, me.uid);

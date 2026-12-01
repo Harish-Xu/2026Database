@@ -317,3 +317,35 @@ test("离线同步遇到 401 时保留草稿，成功后才删除", async ({ bro
   await page.unroute("**/api/annotations");
   await context.close();
 });
+
+test("群组页可以创建群组并看到成员面板", async ({ page }) => {
+  const errors = trackErrors(page);
+  await login(page, "alice");
+  await page.goto("/groups");
+  await expect(page.getByRole("heading", { name: "创建群组" })).toBeVisible();
+
+  const name = `E2E 小组 ${Date.now()}`;
+  await page.locator('form[action="/groups"] input[name="name"]').fill(name);
+  await Promise.all([
+    page.waitForURL(/\/groups\/\d+/),
+    page.getByRole("button", { name: "创建群组" }).click(),
+  ]);
+  await expect(page.getByRole("heading", { name: "成员" })).toBeVisible();
+  await expect(page.getByText(name).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("会话页可以手动关联知识点", async ({ page }) => {
+  const errors = trackErrors(page);
+  await login(page, "alice");
+  await page.goto("/conversations/7");
+  await expect(page.getByRole("heading", { name: "本会话知识点" })).toBeVisible();
+
+  const name = `E2E 知识点 ${Date.now()}`;
+  await page
+    .locator('form[action="/conversations/7/knowledge-points"] input[name="name"]')
+    .fill(name);
+  await page.getByRole("button", { name: "新建并关联" }).click();
+  await expect(page.getByText(name).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

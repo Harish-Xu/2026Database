@@ -8,11 +8,7 @@ def student_dashboard(conn, user_id: int) -> dict[str, Any]:
         SELECT conv.id, conv.title, conv.course_id, conv.source_id, conv.started_at
           FROM app.conversations conv
           JOIN app.sources s ON s.id = conv.source_id
-         WHERE s.owner_id = %s
-            OR (conv.course_id IS NOT NULL AND EXISTS (
-                SELECT 1 FROM app.course_members cm
-                 WHERE cm.course_id = conv.course_id AND cm.user_id = %s
-            ))
+         WHERE app.can_read_conversation(conv.id, %s)
     """
     stats = conn.execute(
         f"""
@@ -33,7 +29,7 @@ def student_dashboard(conn, user_id: int) -> dict[str, Any]:
               WHERE NOT EXISTS (SELECT 1 FROM app.conversation_tags ct
                                  WHERE ct.conversation_id = ac.id)) AS untagged_count
         """,
-        (user_id, user_id, user_id, user_id, user_id),
+        (user_id, user_id, user_id, user_id),
     ).fetchone()
 
     recent = conn.execute(
@@ -54,7 +50,7 @@ def student_dashboard(conn, user_id: int) -> dict[str, Any]:
          ORDER BY last_message_at DESC NULLS LAST, ac.id DESC
          LIMIT 6
         """,
-        (user_id, user_id),
+        (user_id,),
     ).fetchall()
 
     reviews = conn.execute(
@@ -102,7 +98,7 @@ def student_dashboard(conn, user_id: int) -> dict[str, Any]:
           LEFT JOIN monthly ON monthly.month_start = mo.month_start
          ORDER BY mo.month_start
         """,
-        (user_id, user_id),
+        (user_id,),
     ).fetchall()
 
     activity_max = max((row["message_count"] for row in activity), default=0)

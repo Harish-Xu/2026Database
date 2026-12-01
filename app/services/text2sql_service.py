@@ -35,7 +35,11 @@ VIEWS = (
     "v_my_tag_prerequisites",
     "v_my_theory_conversations",
     "v_my_quiz_conversations",
+    "v_my_imported_conversations",
+    "v_my_knowledge_points",
     "v_my_knowledge_mastery",
+    "v_my_groups",
+    "v_my_group_members",
 )
 
 SCHEMA_DOC = """
@@ -55,9 +59,13 @@ SCHEMA_DOC = """
 - v_my_t2s_stats(log_id, question, status, latency_ms, row_count, created_at)
 - v_my_tag_edges(edge_id, prerequisite_tag_id, prerequisite_tag, tag_id, tag_name, created_at)
 - v_my_tag_prerequisites(tag_id, tag_name, prerequisite_tag_id, prerequisite_tag, depth)
-- v_my_theory_conversations(conversation_id, title, course_id, course_code, course_name, source_platform, started_at, ended_at, message_count, last_message_at, tag_names)
-- v_my_quiz_conversations(conversation_id, title, course_id, course_code, course_name, source_platform, started_at, ended_at, message_count, last_message_at, attempt_count, avg_score, last_answered_at, tag_names)
-- v_my_knowledge_mastery(mastery_id, course_id, course_code, course_name, tag_id, knowledge_point, tag_kind, score, last_score, sample_count, updated_at)
+- v_my_theory_conversations(conversation_id, title, course_id, course_code, course_name, source_platform, started_at, ended_at, message_count, last_message_at, tag_names, knowledge_point_names)
+- v_my_quiz_conversations(conversation_id, title, course_id, course_code, course_name, source_platform, started_at, ended_at, message_count, last_message_at, attempt_count, avg_score, last_answered_at, tag_names, knowledge_point_names)
+- v_my_imported_conversations(conversation_id, title, course_id, course_code, course_name, source_platform, started_at, ended_at, message_count, last_message_at, tag_names, knowledge_point_names)
+- v_my_knowledge_points(knowledge_point_id, course_id, course_code, course_name, knowledge_point, description, origin, created_at, conversation_count, my_avg_score)
+- v_my_knowledge_mastery(mastery_id, course_id, course_code, course_name, knowledge_point_id, knowledge_point, knowledge_point_origin, score, last_score, sample_count, updated_at)
+- v_my_groups(group_id, group_name, owner_id, my_role, created_at, member_count, course_count, conversation_count, knowledge_point_count)
+- v_my_group_members(group_id, group_name, user_id, username, display_name, role, joined_at)
 
 约束：
 1. 只生成一条 SELECT 或 WITH 查询，不要写分号，不要注释。

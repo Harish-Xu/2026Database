@@ -5,8 +5,8 @@ from collections.abc import Mapping
 from psycopg import errors
 
 from ..audit import set_actor
-from ..errors import ConflictError, NotFoundError, ValidationError
-from ..permissions import require_course_role
+from ..errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
+from ..permissions import can_read_course, get_course_role, require_course_role
 
 
 def list_courses(conn, user_id: int) -> list[dict]:
@@ -45,7 +45,10 @@ def get_course(conn, course_id: int) -> dict:
 
 def course_detail(conn, course_id: int, user: dict) -> dict:
     course = get_course(conn, course_id)
-    role = require_course_role(conn, course_id, user)
+    role = get_course_role(conn, course_id, user["id"])
+    if role is None and not can_read_course(conn, course_id, user["id"]):
+        # 群组共享的课程是只读的；没有共享就必须是课程成员
+        raise PermissionDenied("你没有该课程的访问权限")
 
     members = conn.execute(
         """

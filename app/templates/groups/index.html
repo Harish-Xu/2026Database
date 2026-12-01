@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}群组{% endblock %}
+{% block page_title %}群组{% endblock %}
+{% block page_subtitle %}和同学组成学习小组，把课程、会话与知识点共享给组员；组内可以在消息下讨论{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>我加入的群组</h2>
+    <span class="muted">{{ groups | length }} 个</span>
+  </div>
+  {% if groups %}
+    <div class="group-grid">
+      {% for group in groups %}
+        <a class="group-card" href="/groups/{{ group.id }}">
+          <div class="group-card-head">
+            <strong>{{ group.name }}</strong>
+            <span class="chip {% if group.role == 'leader' %}chip-seal{% else %}chip-soft{% endif %}">{{ '组长' if group.role == 'leader' else '组员' }}</span>
+          </div>
+          <p class="muted">{{ group.description or '暂无说明' }}</p>
+          <div class="record-meta">
+            <span>{{ group.member_count }} 人</span>
+            <span>{{ group.course_count }} 门课</span>
+            <span>{{ group.conversation_count }} 个会话</span>
+            <span>{{ group.knowledge_point_count }} 个知识点</span>
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="empty">还没有群组。下面创建第一个，然后把同学加进来。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>创建群组</h2>
+    <span class="muted">你将成为组长</span>
+  </div>
+  <form method="post" action="/groups" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="field">
+      <span>群组名称</span>
+      <input name="name" maxlength="60" required placeholder="例如：数据库期末复习">
+    </label>
+    <label class="field">
+      <span>说明（可选）</span>
+      <input name="description" maxlength="500" placeholder="这个组一起复习什么">
+    </label>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">创建群组</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

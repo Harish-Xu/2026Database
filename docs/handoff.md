@@ -1,9 +1,9 @@
 # 项目交接：Learning Space（下一个对话先读这里）
 
 > 更新时间：2026-12-01
-> 当前基线：`v0.5.0`（tag `37aa17a`，Windows NSIS / macOS DMG 已发布）
+> 当前基线：`main`（未发版）；27 张表、22 个视图、21 个触发器、83 个索引、454 个 pytest、44/44 验收
 > 远程：`https://github.com/ycl-berserk/2026Database`
-> 工作区：`main` 与 `origin/main` 同步；v0.5.0 重排信息架构、统一 Markdown 渲染、文档改为数据库主线。
+> 工作区：群组共享、课程级知识点、两类对话产品化与局域网部署已完成，待提交与发版。
 >
 > 给下一个对话的建议顺序：**本文件 → `README.md` 第一节「数据库设计」 → `docs/report.md` → `docs/demo-script.md` → `docs/design.md`**。涉及具体任务时再读对应代码。
 
@@ -30,14 +30,14 @@
 
 | 指标 | 当前值 |
 | --- | --- |
-| 表 | 20 张（15 业务 + `audit_log` + `user_onboarding` + `knowledge_mastery` + `quiz_attempts` + `ai_settings`） |
-| `t2s` 只读视图 | 18 个，均使用 `security_barrier` |
-| 触发器 | 13 个 |
-| 索引 | 65 个 |
+| 表 | 27 张（15 业务 + `audit_log` + `user_onboarding` + `knowledge_mastery` + `quiz_attempts` + `ai_settings`） |
+| `t2s` 只读视图 | 22 个，均使用 `security_barrier` |
+| 触发器 | 21 个 |
+| 索引 | 83 个 |
 | 知识先修边 | 32 条，6 个连通分量 |
-| pytest | 441 个（262 单元 + 179 集成） |
-| Playwright E2E | 13 个带断言的用例 |
-| `scripts/verify.py` | 43/43 PASS |
+| pytest | 454 个（262 单元 + 192 集成） |
+| Playwright E2E | 15 个带断言的用例 |
+| `scripts/verify.py` | 44/44 PASS |
 | 演示规模 | 5 门课、30 个会话、420 条消息、66 条批注、59 个标签、5 个导入批次 |
 
 最近一次完整门禁（提交 `6bf030b` 前）：
@@ -45,7 +45,7 @@
 ```bash
 .venv/Scripts/python.exe -m ruff check .        # 全绿
 .venv/Scripts/python.exe -m pyright app         # 0 errors
-.venv/Scripts/python.exe -m pytest -q           # 441 passed
+.venv/Scripts/python.exe -m pytest -q           # 454 passed
 .venv/Scripts/python.exe scripts/verify.py      # 43/43 PASS
 ```
 

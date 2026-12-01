@@ -50,8 +50,15 @@
   {% if course %}
   <section class="panel">
     <div class="panel-head">
-      <h2>今天怎么学</h2>
-      <span class="muted">理论对话不改变掌握度；出题评分会更新</span>
+      <h2>两类对话，用途不同</h2>
+      <span class="muted">只有出题练习会改变掌握度</span>
+    </div>
+    <div class="notice">
+      <p>
+        <b>理论学习</b>（{{ dialogue_counts.theory }} 段）：以该课程已导入的对话为上下文追问概念，
+        不产生分数。<b>出题练习</b>（{{ dialogue_counts.quiz }} 段，已作答 {{ dialogue_counts.answered }} 题）：
+        每道题绑定一个知识点，评分后按 0.6×旧分 + 0.4×本次 更新掌握度。
+      </p>
     </div>
     <div class="tutor-actions">
       <form method="post" action="/tutor/session" class="tutor-action">
@@ -59,7 +66,7 @@
         <input type="hidden" name="course_id" value="{{ course.id }}">
         <input type="hidden" name="mode" value="theory">
         <h3>理论答疑</h3>
-        <p class="muted">以该课程所有已导入对话为上下文，继续追问概念。这类对话只用于学习，不会改变掌握度。</p>
+        <p class="muted">以该课程已导入的对话为上下文，继续追问概念。这类对话只用于学习，不会改变掌握度。</p>
         <button class="btn btn-primary btn-block" type="submit">进入理论答疑</button>
       </form>
       <form method="post" action="/tutor/session" class="tutor-action">
@@ -71,7 +78,7 @@
         {% if knowledge_points %}
           <label class="field">
             <span>知识点</span>
-            <select name="tag_id">
+            <select name="knowledge_point_id">
               {% for point in knowledge_points %}
                 <option value="{{ point.id }}">
                   {{ point.name }}{% if point.score is not none %}（{{ point.score }}/10）{% else %}（未评估）{% endif %}
@@ -81,7 +88,7 @@
           </label>
           <button class="btn btn-block" type="submit">开始出题练习</button>
         {% else %}
-          <p class="empty">该课程还没有标签，无法出题。</p>
+          <p class="empty">该课程还没有知识点，无法出题。</p>
         {% endif %}
       </form>
     </div>

@@ -25,28 +25,28 @@ def require_system_admin(user: dict) -> None:
         raise PermissionDenied("仅管理员可以执行此操作")
 
 
+def can_read_course(conn, course_id: int, user_id: int) -> bool:
+    """课程可读：课程成员，或课程被共享到该用户所在的群组。"""
+    row = conn.execute(
+        "SELECT app.can_read_course(%s, %s) AS ok", (course_id, user_id)
+    ).fetchone()
+    return bool(row and row["ok"])
+
+
+def can_read_conversation(conn, conversation_id: int, user_id: int) -> bool:
+    """会话可读：本人来源 / 课程成员 / 群组共享，规则只在数据库里维护一份。"""
+    row = conn.execute(
+        "SELECT app.can_read_conversation(%s, %s) AS ok", (conversation_id, user_id)
+    ).fetchone()
+    return bool(row and row["ok"])
+
+
 def can_access_course(conn, course_id: int, user_id: int) -> bool:
-    return get_course_role(conn, course_id, user_id) is not None
+    return can_read_course(conn, course_id, user_id)
 
 
 def can_access_conversation(conn, conversation_id: int, user_id: int) -> bool:
-    row = conn.execute(
-        """
-        SELECT 1
-          FROM app.conversations c
-          JOIN app.sources s ON s.id = c.source_id
-         WHERE c.id = %s
-           AND (
-                s.owner_id = %s
-                OR (c.course_id IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM app.course_members cm
-                     WHERE cm.course_id = c.course_id AND cm.user_id = %s
-                ))
-           )
-        """,
-        (conversation_id, user_id, user_id),
-    ).fetchone()
-    return row is not None
+    return can_read_conversation(conn, conversation_id, user_id)
 
 
 def require_conversation_access(conn, conversation_id: int, user: dict) -> None:

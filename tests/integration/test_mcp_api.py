@@ -100,11 +100,11 @@ def test_add_annotation_requires_scope_and_editable_conversation(conn, base):
     assert denied.status_code == 403
 
     viewer = _client(conn, _user(base, "bob"))
-    forbidden = viewer.post(
+    viewer_ok = viewer.post(
         "/api/mcp/annotations",
         json={"message_id": message_id, "kind": "note", "content": "viewer 写入"},
     )
-    assert forbidden.status_code == 403
+    assert viewer_ok.status_code == 200
 
     writer = _client(conn, _user(base, "alice"))
     first = writer.post(

@@ -15,6 +15,7 @@ def _message_access(conn, message_id: int, user_id: int) -> dict:
         """
         SELECT m.id, m.conversation_id, v.course_id, v.title AS conversation_title,
                s.owner_id,
+               app.can_read_conversation(v.id, %(uid)s) AS can_read,
                (s.owner_id = %(uid)s OR EXISTS (
                     SELECT 1 FROM app.course_members cm
                      WHERE cm.course_id = v.course_id
@@ -25,20 +26,11 @@ def _message_access(conn, message_id: int, user_id: int) -> dict:
           JOIN app.conversations v ON v.id = m.conversation_id
           JOIN app.sources s ON s.id = v.source_id
          WHERE m.id = %(mid)s
-           AND (
-                s.owner_id = %(uid)s
-                OR (v.course_id IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM app.course_members cm
-                     WHERE cm.course_id = v.course_id AND cm.user_id = %(uid)s
-                ))
-           )
         """,
         {"uid": user_id, "mid": message_id},
     ).fetchone()
-    if row is None:
+    if row is None or not row["can_read"]:
         raise NotFoundError("消息不存在，或你没有访问权限")
-    if not row["can_edit"]:
-        raise PermissionDenied("只有会话导入者或课程所有者/编辑者可以添加批注")
     return row
 
 
