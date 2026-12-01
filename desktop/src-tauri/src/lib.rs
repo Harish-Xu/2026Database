@@ -788,6 +788,7 @@ pub fn run() {
             stop_runtime(app);
             paths::release_drives();
         }
+        #[cfg(target_os = "macos")]
         RunEvent::Reopen {
             has_visible_windows,
             ..
