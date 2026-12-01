@@ -2,7 +2,7 @@
 
 开始任何任务前，先读 **`docs/handoff.md`**（项目是什么、已完成什么、下一步建议、运行与验收命令）。随后按任务读 `README.md` 的“答辩重点”、`docs/report.md`、`docs/demo-script.md` 或对应代码。
 
-当前基线：`v0.5.0`（Windows NSIS / macOS DMG 已发布）；27 张表、22 个视图、21 个触发器、83 个索引、454 个 pytest、44/44 验收。
+当前基线：`v0.6.0`（Windows NSIS / macOS DMG 已发布）；27 张表、22 个视图、21 个触发器、83 个索引、454 个 pytest、44/44 验收。
 
 硬性约定：
 
