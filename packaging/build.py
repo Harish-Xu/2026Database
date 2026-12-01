@@ -223,6 +223,53 @@ def relocate_macos() -> None:
             print(f"[relocate] {binary.relative_to(PG_ROOT)} -> @rpath")
 
 
+_MACHO_MAGICS = {
+    b"\xcf\xfa\xed\xfe",  # MH_MAGIC_64 (little endian)
+    b"\xce\xfa\xed\xfe",  # MH_MAGIC (little endian)
+    b"\xca\xfe\xba\xbe",  # FAT_MAGIC
+    b"\xbe\xba\xfe\xca",  # FAT_CIGAM
+    b"\xfe\xed\xfa\xcf",  # MH_MAGIC_64 (big endian)
+    b"\xfe\xed\xfa\xce",  # MH_MAGIC (big endian)
+}
+
+
+def _is_macho(path: Path) -> bool:
+    try:
+        with path.open("rb") as handle:
+            return handle.read(4) in _MACHO_MAGICS
+    except OSError:
+        return False
+
+
+def sign_macos() -> None:
+    """install_name_tool 会破坏原有签名，重定位后必须逐文件重签。
+
+    macOS 15 的 CI 能容忍残留的无效签名，macOS 26 会直接以
+    ``SIGKILL (Code Signature Invalid)`` 杀掉 initdb/postgres；因此这里在
+    打包阶段就把每个 Mach-O 签好，而不是只依赖最后的 ``codesign --deep``。
+    """
+    if not MACOS:
+        return
+    signed = 0
+    for item in PG_ROOT.rglob("*"):
+        if not item.is_file() or item.is_symlink() or not _is_macho(item):
+            continue
+        subprocess.run(
+            ["codesign", "--force", "--sign", "-", "--timestamp=none", str(item)],
+            check=True,
+        )
+        verify = subprocess.run(
+            ["codesign", "--verify", "--strict", str(item)],
+            capture_output=True,
+            text=True,
+        )
+        if verify.returncode != 0:
+            raise SystemExit(f"签名校验失败：{item}\n{verify.stderr.strip()}")
+        signed += 1
+    if signed:
+        print(f"[sign] 已重签 {signed} 个 PostgreSQL Mach-O 文件")
+
+
 def _sidecar_exe() -> Path:
     name = "ls-server.exe" if os.name == "nt" else "ls-server"
     return SIDECAR_DIST / "ls-server" / name
@@ -336,6 +383,7 @@ def main(argv: list[str] | None = None) -> int:
         build_pgvector()
         trim_macos()
         relocate_macos()
+    sign_macos()
     if not args.skip_sidecar:
         build_sidecar(args.clean_sidecar)
 

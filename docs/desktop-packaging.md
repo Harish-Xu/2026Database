@@ -1,6 +1,6 @@
 # 桌面打包与个人模式
 
-> 状态：Phase 0 可行性、Phase 1 桌面运行时、Phase 2 Windows 打包、Phase 3 局域网共享、Phase 4 macOS 打包脚本与 CI、Phase 5 文档与发布准备完成（0.4.1）；macOS 尚未人工验收。
+> 状态：Phase 0 可行性、Phase 1 桌面运行时、Phase 2 Windows 打包、Phase 3 局域网共享、Phase 4 macOS 打包脚本与 CI、Phase 5 文档与发布准备完成（0.4.1）；macOS 已于 2026-12-01 本机验收，0.4.1 DMG 的 OpenSSL 签名问题已修复，待重新发版。
 >
 > 目标：把同一套 FastAPI + PostgreSQL 应用打成 Windows / macOS 安装包，每个用户的数据只存在本机；演示模式（Docker + 源码）保持不变。
 
@@ -153,11 +153,13 @@ macOS 侧没有可用的 arm64 PostgreSQL 预编译包，因此打包时从源�
 （`pgsql/{bin,lib,share}`），因此 `paths.rs` 无需平台分支。副产物记录在
 `packaging/postgres/manifest-macos.json`（版本、URL、SHA-256、configure 参数）。
 
-签名：MVP 无 Apple Developer 证书，CI 对 app 内所有可执行文件、`*.dylib`、`*.so`
-逐个 `codesign --force --sign -`，再签 `.app`，最后 `codesign --verify --deep --strict`。
-DMG 用 `hdiutil` 从签名后的 app 生成（附 `/Applications` 快捷方式）。未签名/未公证
-的包在 Gatekeeper 下需要右键“打开”或 `xattr -dr com.apple.quarantine`，正式分发需
-证书与公证。
+签名：MVP 无 Apple Developer 证书，CI 对 app 内 PostgreSQL 的可执行文件与 dylib 逐个
+`codesign --force --sign -`，再对 `.app` 做 deep 签名，最后 `codesign --verify --deep --strict`。
+`packaging/build.py` 在 `install_name_tool` 重定位后就会重签并校验所有 PostgreSQL Mach-O；
+macOS 26 会以 `SIGKILL (Code Signature Invalid)` 直接终止残留无效签名的 `initdb`/`postgres`，
+不能只依赖最后一步 `codesign --deep`。DMG 用 `hdiutil` 从签名后的 app 生成（附 `/Applications`
+快捷方式）。未签名/未公证的包在 Gatekeeper 下需要右键“打开”或
+`xattr -dr com.apple.quarantine`，正式分发需证书与公证。
 
 ## 6. Sidecar 打包要点
 
@@ -282,7 +284,7 @@ CI（`.github/workflows/desktop.yml`，仅 `workflow_dispatch` 与 `v*` 触发�
 
 - **中文路径**：资源与数据目录都通过 `subst` 盘符解决，CI 覆盖两种中文路径组合；仍依赖 22 个可用盘符，并需在干净用户机上覆盖“中文用户名 + 默认安装目录”。
 - **macOS 扩展构建**：改为在 macOS 上从固定 SHA-256 的源码构建 PostgreSQL 16.10 与
-  pgvector 0.8.0，避免依赖不存在的 arm64 预编译包；CI 在 `macos-14` 上验证，尚未在真机人工验收。
+  pgvector 0.8.0，避免依赖不存在的 arm64 预编译包；CI 在 `macos-14` 上验证；2026-12-01 已在 macOS 26.5 arm64 真机完成安装与 `--smoke`，并修复了 OpenSSL dylib 签名失效问题。
 - **签名**：MVP 不签名（macOS 仅 ad-hoc），Windows SmartScreen 和 macOS Gatekeeper 会提示；
   正式分发需证书与公证。
 - **局域网 HTTP**：手机访问走明文 HTTP，仅限可信 Wi-Fi，默认关闭；PG 端口永不对外。

@@ -98,6 +98,9 @@ for lib in "$OPENSSL_PREFIX"/lib/libssl*.dylib "$OPENSSL_PREFIX"/lib/libcrypto*.
     [ -f "$lib" ] || continue
     cp -L "$lib" "$PREFIX/lib/"
 done
+# Homebrew 的 dylib 是只读的；保留 444 会让 Tauri 第二次构建复制资源时报
+# Permission denied，也不利于安装包覆盖升级。这里恢复属主可写。
+chmod u+w "$PREFIX/lib/"libssl*.dylib "$PREFIX/lib/"libcrypto*.dylib 2>/dev/null || true
 for binary in "$PREFIX"/bin/* "$PREFIX"/lib/*.dylib "$PREFIX"/lib/postgresql/*.dylib; do
     [ -f "$binary" ] || continue
     otool -L "$binary" 2>/dev/null | awk '/libssl|libcrypto/ {print $1}' | while read -r dep; do

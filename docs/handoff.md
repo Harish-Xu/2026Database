@@ -22,6 +22,7 @@
   - `docs/汇报.pptx`：9 页汇报 PPT
   - `docs/demo-script.md`：8 分钟逐段口播 + 现场操作
   - `docs/sql-showcase.md`：23 条 showcase SQL
+  - `docs/macos_tests/`：macOS 真机验收与历史审查（2026-12-01 / 2026-11-03）
 
 ---
 
@@ -34,8 +35,8 @@
 | 触发器 | 13 个 |
 | 索引 | 65 个 |
 | 知识先修边 | 32 条，6 个连通分量 |
-| pytest | 422 个（247 单元 + 175 集成） |
-| Playwright E2E | 12 个带断言的用例 |
+| pytest | 426 个（250 单元 + 176 集成） |
+| Playwright E2E | 13 个带断言的用例 |
 | `scripts/verify.py` | 43/43 PASS |
 | 演示规模 | 5 门课、30 个会话、420 条消息、66 条批注、59 个标签、5 个导入批次 |
 
@@ -44,11 +45,11 @@
 ```bash
 .venv/Scripts/python.exe -m ruff check .        # 全绿
 .venv/Scripts/python.exe -m pyright app         # 0 errors
-.venv/Scripts/python.exe -m pytest -q           # 422 passed
+.venv/Scripts/python.exe -m pytest -q           # 426 passed
 .venv/Scripts/python.exe scripts/verify.py      # 43/43 PASS
 ```
 
-注：`docs/roadmap.md` 的测试数字与 E2E 数量已于 2026-11-24 对齐到 422 / 12，R1 也补记了三条向量工程机制；继续维护时以本文件第 2 节和 `scripts/verify.py` 输出为准。
+注：`docs/roadmap.md` 的测试数字与 E2E 数量已于 2026-12-01 对齐到 426 / 13，R1 也补记了三条向量工程机制；继续维护时以本文件第 2 节和 `scripts/verify.py` 输出为准。
 
 ---
 
@@ -128,7 +129,7 @@ tests/unit|integration|e2e/
 - 数据库观测页：大小、缓存命中、连接、`pg_stat_io`、慢查询、白名单 `EXPLAIN JSON`。
 - 备份/恢复、登录限流、会话轮换、生产安全头、GZip、游标分页。
 - Docker Compose 一条命令起全栈；GitHub Actions 在 `pgvector/pgvector:pg16` 上跑测试 + 验收。
-- Windows 桌面个人版已本地构建并安装：内置 PostgreSQL + sidecar + 局域网手机访问；0.4.1 已发布 Windows NSIS 37.5 MiB / macOS DMG 55.9 MiB，修复理论答疑上下文只取已导入对话；0.4.0 补齐 macOS 运行时 `pgcrypto`/OpenSSL；0.3.0 的 Text2SQL 500 已修复（PyInstaller 需显式收集 `sqlglot.dialects`）。macOS DMG 由 CI 构建，未在本机人工验收。
+- Windows 桌面个人版已本地构建并安装：内置 PostgreSQL + sidecar + 局域网手机访问；0.4.1 已发布 Windows NSIS 37.5 MiB / macOS DMG 55.9 MiB，修复理论答疑上下文只取已导入对话；0.4.0 补齐 macOS 运行时 `pgcrypto`/OpenSSL；0.3.0 的 Text2SQL 500 已修复（PyInstaller 需显式收集 `sqlglot.dialects`）。macOS DMG 由 CI 构建；0.4.1 在本机 macOS 26.5 验收发现 OpenSSL dylib 签名失效，已修复打包链并本地重打验证，修复尚未发版，详见 `docs/macos_tests/macos-acceptance-2026-12-01.md`。
 
 ### 4.5 最近两次关键提交
 | 提交 | 内容 |
@@ -204,15 +205,15 @@ npm run build
 
 ### P0：答辩材料与基线一致性
 
-1. **更新 `docs/roadmap.md` 的旧数字与状态**：已于 2026-11-24 完成（334 → 422 测试、11 → 12 项 E2E、R1 补记三条向量机制）。`docs/report.md` 与 `docs/汇报.pptx` 按用户要求暂未更新，答辩前如需一致再单独同步。
-2. **检查报告/PPT 与代码计数一致**：20 表、18 视图、13 触发器、65 索引、422 测试、43 验收；当前 `docs/report.md` 仍是旧基线，重新生成 PPT 前先决定是否同步。
+1. **更新 `docs/roadmap.md` 的旧数字与状态**：已于 2026-12-01 完成（334 → 426 测试、11 → 13 项 E2E、R1 补记三条向量机制）。`docs/report.md` 与 `docs/汇报.pptx` 按用户要求暂未更新，答辩前如需一致再单独同步。
+2. **检查报告/PPT 与代码计数一致**：20 表、18 视图、13 触发器、65 索引、426 测试、43 验收；当前 `docs/report.md` 仍是旧基线，重新生成 PPT 前先决定是否同步。
 3. **按 `docs/demo-script.md` 完整彩排 8 分钟版本**，重点确认两个现场操作：alice 403 / bob 2 条视图过滤；重复导入预览 6/84/new 0/dup 6。
 
 ### P1：直接增强现有差异化
 
 1. **补充自然语言改写版检索评测**：当前 16 条是“金标准片段”，词法基线 100%；可以再维护一组同义改写问题（例如不包含原文连续子串），在配置 `EMBEDDING_API_KEY` 后记录混合检索相对词法的 Recall@K / MRR。注意：现有词法检索是整串 `ILIKE`，改写句如果没有连续原文片段会命中 0，这是预期行为，不要误判为 bug。
 2. **E11 静态展示页**：把报告、截图、PPT 放到 Qoder Sites，答辩时手机/浏览器可直接看；只承载静态内容，不部署应用本体。
-3. **macOS 桌面验收**：CI 已有 arm64 DMG，但本机未验证；需要在 Mac 上跑安装、`--smoke`、局域网手机访问。签名/公证是加分项，不是课程必需。
+3. **macOS 桌面验收**：已于 2026-12-01 在本机 macOS 26.5 完成安装、首启、拖拽、托盘、Dock、局域网与 `--smoke`；0.4.1 DMG 的 OpenSSL 签名问题已修复，待重新发版。真实手机与签名/公证仍需人工确认。
 
 ### P2：数据库/检索可选实验（先开独立分支）
 
@@ -255,7 +256,7 @@ npm run build
    .venv/Scripts/python.exe -m pytest -q
    .venv/Scripts/python.exe scripts/verify.py
    ```
-8. 改桌面运行时才重建 sidecar/安装包；macOS 本机无法验证时要在交付说明里写明。
+8. 改桌面运行时才重建 sidecar/安装包；macOS 签名相关改动必须在本机跑 `--smoke`，并在交付说明里记录验收边界。
 9. 报告主线保持数据库视角；README 的“答辩重点：从向量数据库借鉴的三个工程思路”是组员汇报检索部分的指定入口。
 
 ---
