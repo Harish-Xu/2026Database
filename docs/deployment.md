@@ -242,6 +242,17 @@ systemctl status learning-space.service
     python deploy/create_admin.py --username student02 --role student --password-stdin
   ```
 
+- **一个班的账号**：用 `deploy/create_accounts.py` 读 CSV 批量建号，随机密码写到指定文件（600），
+  已存在的用户名自动跳过：
+
+  ```bash
+  # accounts.csv: username,display_name,role
+  docker compose exec -T app python deploy/create_accounts.py accounts.csv \
+    --output accounts-created.csv
+  ```
+
+  把 `accounts-created.csv` 分发给本人后删除；改密码仍用 `create_admin.py --reset-password`。
+
 - **停用/启用**：管理员登录后进入“管理”页，点用户行的“停用/启用”（`POST /admin/users/{id}/toggle`）。
   停用后 `authenticate()` 直接返回空，登录提示“用户名或密码错误，或账号已被停用”。
 - **修改密码**：当前版本没有网页改密入口，用同一个脚本重置：
@@ -334,6 +345,14 @@ SHELL=/bin/sh
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 17 3 * * * root cd /opt/learning-space && BACKUP_DIR=/var/backups/learning-space KEEP=30 sh deploy/backup.sh >/dev/null 2>&1
 ```
+
+没有 root 权限时，直接加到当前用户的 crontab（本机部署就是用这种方式）：
+
+```cron
+0 3 * * * cd /home/database/learning-space && COMPOSE_FILE=docker-compose.yml:deploy/docker-compose.lan.yml sh deploy/backup.sh >/dev/null 2>&1
+```
+
+> `COMPOSE_FILE` 要带上局域网覆盖文件，否则 cron 里的 `docker compose` 找不到 `deploy/docker-compose.lan.yml` 里声明的服务配置（不影响备份本身，但保持与手工执行一致）。
 
 保留策略建议：
 
