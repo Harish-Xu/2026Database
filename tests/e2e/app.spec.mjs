@@ -332,6 +332,7 @@ test("群组页可以创建群组并看到成员面板", async ({ page }) => {
   ]);
   await expect(page.getByRole("heading", { name: "成员" })).toBeVisible();
   await expect(page.getByText(name).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "组内掌握度" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

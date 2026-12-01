@@ -57,6 +57,7 @@ def group_page(
             conn, user["id"], group_id
         ),
         shareable_points=group_service.shareable_points(conn, user["id"], group_id),
+        board=group_service.mastery_board(conn, user["id"], group_id),
     )
 
 
