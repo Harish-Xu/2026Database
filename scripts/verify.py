@@ -138,9 +138,9 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
             "SELECT count(*) AS n FROM pg_views WHERE schemaname = 't2s'",
         )
         _ok(tables == 27, f"app 表数量应为 27，实际 {tables}")
-        _ok(views == 22, f"t2s 视图数量应为 22，实际 {views}")
-        return "27 张表（含群组共享与知识点）、22 个权限视图"
-    report.run("schema.tables", "Schema：27 张表与 22 个 t2s 视图", schema_tables)
+        _ok(views == 23, f"t2s 视图数量应为 23，实际 {views}")
+        return "27 张表（含群组共享与知识点）、23 个权限视图"
+    report.run("schema.tables", "Schema：27 张表与 23 个 t2s 视图", schema_tables)
 
     def schema_constraints():
         constraints = {
@@ -1072,7 +1072,46 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
             (group["id"],),
         )
         _ok(notes == 1, f"组内讨论应写入 1 条，实际 {notes}")
-        return "建群自动成组长；共享课程后组员可读；组内讨论落库"
+
+        # 掌握度看板：只有 1 人作答时 rated_members=1；第二人作答后平均分出现
+        point = conn.execute(
+            "INSERT INTO app.knowledge_points (course_id, name, origin) "
+            "VALUES (%s, 'verify 知识点', 'manual') RETURNING id",
+            (course["id"],),
+        ).fetchone()
+        conn.execute(
+            "INSERT INTO app.knowledge_mastery "
+            "(user_id, course_id, knowledge_point_id, score) VALUES (%s, %s, %s, 9)",
+            (alice["id"], course["id"], point["id"]),
+        )
+        first = conn.execute(
+            "SELECT rated_members, average_score FROM app.v_group_mastery "
+            "WHERE group_id = %s AND knowledge_point_id = %s",
+            (group["id"], point["id"]),
+        ).fetchone()
+        _ok(first["rated_members"] == 1, "单人作答不应被当成组内平均")
+
+        conn.execute(
+            "INSERT INTO app.course_members (course_id, user_id, role) "
+            "VALUES (%s, %s, 'viewer')",
+            (course["id"], bob["id"]),
+        )
+        conn.execute(
+            "INSERT INTO app.knowledge_mastery "
+            "(user_id, course_id, knowledge_point_id, score) VALUES (%s, %s, %s, 5)",
+            (bob["id"], course["id"], point["id"]),
+        )
+        second = conn.execute(
+            "SELECT rated_members, average_score FROM app.v_group_mastery "
+            "WHERE group_id = %s AND knowledge_point_id = %s",
+            (group["id"], point["id"]),
+        ).fetchone()
+        _ok(second["rated_members"] == 2, "两人作答后应统计到 2 人")
+        _ok(
+            float(second["average_score"]) == 7.0,
+            f"组内平均分应为 7.0，实际 {second['average_score']}",
+        )
+        return "建群自动成组长；共享课程后组员可读；组内讨论落库；掌握度按组聚合并隐藏单人样本"
 
     report.run("groups.share", "群组：建群、共享可见性与组内讨论", group_sharing)
 

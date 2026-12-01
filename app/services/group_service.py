@@ -263,6 +263,73 @@ def transfer_leader(conn, user: dict, group_id: int, member_id: int) -> None:
 
 
 # ---------------------------------------------------------------------------
+# 群组掌握度：只看聚合，不暴露个人分数；少于 2 人作答视为样本不足
+# ---------------------------------------------------------------------------
+MIN_RATED_MEMBERS = 2
+WEAK_POINTS_PER_COURSE = 5
+
+
+def mastery_board(conn, user_id: int, group_id: int) -> dict:
+    require_member(conn, group_id, user_id)
+    rows = conn.execute(
+        """
+        SELECT course_id, course_code, course_name, knowledge_point_id,
+               knowledge_point, rated_members, sample_count, average_score
+          FROM app.v_group_mastery
+         WHERE group_id = %s
+         ORDER BY course_code, average_score ASC NULLS LAST, knowledge_point
+        """,
+        (group_id,),
+    ).fetchall()
+
+    courses: dict[int, dict] = {}
+    for row in rows:
+        course = courses.setdefault(
+            row["course_id"],
+            {
+                "course_id": row["course_id"],
+                "code": row["course_code"],
+                "name": row["course_name"],
+                "points": [],
+                "insufficient": 0,
+                "average": None,
+            },
+        )
+        if row["rated_members"] < MIN_RATED_MEMBERS:
+            course["insufficient"] += 1
+            continue
+        course["points"].append(
+            {
+                "knowledge_point_id": row["knowledge_point_id"],
+                "name": row["knowledge_point"],
+                "rated_members": row["rated_members"],
+                "sample_count": row["sample_count"],
+                "average": float(row["average_score"]),
+            }
+        )
+
+    result = []
+    for course in courses.values():
+        points = course["points"][:WEAK_POINTS_PER_COURSE]
+        course["rated_pairs"] = len(course["points"])
+        course["points"] = points
+        if points:
+            course["average"] = round(
+                sum(item["average"] for item in points) / len(points), 1
+            )
+        result.append(course)
+
+    result.sort(key=lambda item: item["code"])
+    overall = [
+        item["average"] for item in result if item["average"] is not None
+    ]
+    return {
+        "courses": result,
+        "average": round(sum(overall) / len(overall), 1) if overall else None,
+        "rated_pairs": sum(item["rated_pairs"] for item in result),
+    }
+
+# ---------------------------------------------------------------------------
 # 共享与撤销
 # ---------------------------------------------------------------------------
 def _can_share_course(conn, user_id: int, course_id: int) -> bool:
