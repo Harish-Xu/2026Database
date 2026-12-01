@@ -62,23 +62,28 @@
         <a class="nav-link {% if active_path.startswith('/settings/ai') %}active{% endif %}" href="/settings/ai" {% if active_path.startswith('/settings/ai') %}aria-current="page"{% endif %}>AI 设置</a>
       {% endif %}
       {% if can_learn %}
-        <span class="nav-label">学习</span>
-        <a class="nav-link {% if active_path == '/dashboard' %}active{% endif %}" href="/dashboard" {% if active_path == '/dashboard' %}aria-current="page"{% endif %}>概览</a>
-        <a class="nav-link {% if active_path.startswith('/inbox') %}active{% endif %}" href="/inbox" {% if active_path.startswith('/inbox') %}aria-current="page"{% endif %}>收件箱</a>
-        <a class="nav-link {% if active_path.startswith('/share') %}active{% endif %}" href="/share" {% if active_path.startswith('/share') %}aria-current="page"{% endif %}>快速收录</a>
+        <span class="nav-label">学习主线</span>
+        <a class="nav-link {% if active_path == '/dashboard' %}active{% endif %}" href="/dashboard" {% if active_path == '/dashboard' %}aria-current="page"{% endif %}>今天</a>
         <a class="nav-link {% if active_path.startswith('/courses') %}active{% endif %}" href="/courses" {% if active_path.startswith('/courses') %}aria-current="page"{% endif %}>课程</a>
         <a class="nav-link {% if active_path.startswith('/conversations') %}active{% endif %}" href="/conversations" {% if active_path.startswith('/conversations') %}aria-current="page"{% endif %}>会话</a>
-        <a class="nav-link {% if active_path.startswith('/tutor') %}active{% endif %}" href="/tutor" {% if active_path.startswith('/tutor') %}aria-current="page"{% endif %}>AI 学习</a>
-        <a class="nav-link {% if active_path == '/tags' or (active_path.startswith('/tags/') and not active_path.startswith('/tags/graph')) %}active{% endif %}" href="/tags" {% if active_path == '/tags' or (active_path.startswith('/tags/') and not active_path.startswith('/tags/graph')) %}aria-current="page"{% endif %}>标签</a>
-        <a class="nav-link {% if active_path.startswith('/tags/graph') %}active{% endif %}" href="/tags/graph" {% if active_path.startswith('/tags/graph') %}aria-current="page"{% endif %}>知识先修图</a>
-        <a class="nav-link {% if active_path.startswith('/imports') %}active{% endif %}" href="/imports" {% if active_path.startswith('/imports') %}aria-current="page"{% endif %}>导入记录</a>
-        <a class="nav-link {% if active_path.startswith('/tokens') %}active{% endif %}" href="/tokens" {% if active_path.startswith('/tokens') %}aria-current="page"{% endif %}>采集令牌</a>
-        <span class="nav-label">复习</span>
-        <a class="nav-link {% if active_path.startswith('/annotations') %}active{% endif %}" href="/annotations" {% if active_path.startswith('/annotations') %}aria-current="page"{% endif %}>批注</a>
-        <a class="nav-link {% if active_path.startswith('/reviews') %}active{% endif %}" href="/reviews" {% if active_path.startswith('/reviews') %}aria-current="page"{% endif %}>复习队列</a>
-        <span class="nav-label">分析</span>
-        <a class="nav-link {% if active_path.startswith('/stats') %}active{% endif %}" href="/stats" {% if active_path.startswith('/stats') %}aria-current="page"{% endif %}>统计</a>
-        <a class="nav-link {% if active_path.startswith('/text2sql') %}active{% endif %}" href="/text2sql" {% if active_path.startswith('/text2sql') %}aria-current="page"{% endif %}>Text2SQL</a>
+        <a class="nav-link {% if active_path.startswith('/reviews') or active_path.startswith('/annotations') %}active{% endif %}" href="/reviews" {% if active_path.startswith('/reviews') or active_path.startswith('/annotations') %}aria-current="page"{% endif %}>复习</a>
+        <a class="nav-link {% if active_path.startswith('/text2sql') %}active{% endif %}" href="/text2sql" {% if active_path.startswith('/text2sql') %}aria-current="page"{% endif %}>数据库</a>
+
+        <details class="nav-more"{% if active_path.startswith(('/imports', '/inbox', '/tutor', '/tags', '/stats', '/share', '/tokens', '/settings/ai', '/offline')) %} open{% endif %}>
+          <summary class="nav-label nav-more-summary">更多</summary>
+          <a class="nav-link" href="/imports">导入记录</a>
+          <a class="nav-link {% if active_path.startswith('/inbox') %}active{% endif %}" href="/inbox">收件箱（待归类）</a>
+          <a class="nav-link {% if active_path.startswith('/tutor') %}active{% endif %}" href="/tutor">AI 学习</a>
+          <a class="nav-link {% if active_path == '/tags' %}active{% endif %}" href="/tags">标签</a>
+          <a class="nav-link {% if active_path.startswith('/tags/graph') %}active{% endif %}" href="/tags/graph">知识先修图</a>
+          <a class="nav-link {% if active_path.startswith('/stats') %}active{% endif %}" href="/stats">统计</a>
+          <a class="nav-link {% if active_path.startswith('/share') %}active{% endif %}" href="/share">快速收录</a>
+          <a class="nav-link {% if active_path.startswith('/tokens') %}active{% endif %}" href="/tokens">采集令牌</a>
+          <a class="nav-link" href="/offline">离线资料</a>
+          {% if admin_user %}
+            <a class="nav-link {% if active_path.startswith('/settings/ai') %}active{% endif %}" href="/settings/ai">AI 设置</a>
+          {% endif %}
+        </details>
       {% endif %}
     </nav>
 
@@ -143,7 +148,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>
         </svg>
-        <span>概览</span>
+        <span>今天</span>
       </a>
       {% if admin_user and not can_learn %}
         <a class="tab {% if active_path == '/admin' %}active{% endif %}" href="/admin"
@@ -161,12 +166,12 @@
           <span>观测</span>
         </a>
       {% else %}
-        <a class="tab {% if active_path.startswith('/inbox') %}active{% endif %}" href="/inbox"
-           {% if active_path.startswith('/inbox') %}aria-current="page"{% endif %}>
+        <a class="tab {% if active_path.startswith('/courses') %}active{% endif %}" href="/courses"
+           {% if active_path.startswith('/courses') %}aria-current="page"{% endif %}>
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 5.5h16v13H4z"/><path d="M4 13h5l1.5 2h3L15 13h5"/>
+            <path d="M5 5.5h9.5A2.5 2.5 0 0 1 17 8v11H7.5A2.5 2.5 0 0 1 5 16.5z"/><path d="M17 8h2v11H7.5"/>
           </svg>
-          <span>收件箱</span>
+          <span>课程</span>
         </a>
         <a class="tab {% if active_path.startswith('/conversations') %}active{% endif %}" href="/conversations"
            {% if active_path.startswith('/conversations') %}aria-current="page"{% endif %}>
@@ -175,20 +180,21 @@
           </svg>
           <span>会话</span>
         </a>
-        <a class="tab {% if active_path.startswith('/reviews') %}active{% endif %}" href="/reviews"
-           {% if active_path.startswith('/reviews') %}aria-current="page"{% endif %}>
+        <a class="tab {% if active_path.startswith('/reviews') or active_path.startswith('/annotations') %}active{% endif %}" href="/reviews"
+           {% if active_path.startswith('/reviews') or active_path.startswith('/annotations') %}aria-current="page"{% endif %}>
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M8 9h8M8 12.5h8M8 16h5"/>
           </svg>
           <span>复习</span>
         </a>
+        <a class="tab {% if active_path.startswith('/text2sql') %}active{% endif %}" href="/text2sql"
+           {% if active_path.startswith('/text2sql') %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v6c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6"/><path d="M5 12v6c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-6"/>
+          </svg>
+          <span>数据库</span>
+        </a>
       {% endif %}
-      <button class="tab" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
-          <circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>
-        </svg>
-        <span>更多</span>
-      </button>
     </nav>
   {% endif %}
 </div>

@@ -62,33 +62,51 @@ def course_detail(conn, course_id: int, user: dict) -> dict:
     counts = conn.execute(
         """
         SELECT
-            (SELECT count(*) FROM app.conversations WHERE course_id = %s) AS conversation_count,
+            (SELECT count(*) FROM app.conversations WHERE course_id = %(course_id)s) AS conversation_count,
             (SELECT count(*) FROM app.messages m
                JOIN app.conversations v ON v.id = m.conversation_id
-              WHERE v.course_id = %s) AS message_count,
+              WHERE v.course_id = %(course_id)s) AS message_count,
             (SELECT count(*) FROM app.annotations a
                JOIN app.messages m ON m.id = a.message_id
                JOIN app.conversations v ON v.id = m.conversation_id
-              WHERE v.course_id = %s) AS annotation_count
+              WHERE v.course_id = %(course_id)s) AS annotation_count,
+            (SELECT count(*) FROM app.conversations v
+              WHERE v.course_id = %(course_id)s
+                AND NOT EXISTS (SELECT 1 FROM app.conversation_tags ct
+                                 WHERE ct.conversation_id = v.id)) AS untagged_count,
+            (SELECT count(*) FROM app.conversations v
+               JOIN app.sources s ON s.id = v.source_id
+              WHERE v.course_id = %(course_id)s
+                AND s.platform = 'learning_space') AS ai_count,
+            (SELECT count(*) FROM app.review_items ri
+               JOIN app.annotations a ON a.id = ri.annotation_id
+               JOIN app.messages m ON m.id = a.message_id
+               JOIN app.conversations v ON v.id = m.conversation_id
+              WHERE v.course_id = %(course_id)s
+                AND ri.user_id = %(user_id)s
+                AND ri.status <> 'mastered'
+                AND ri.due_date <= current_date) AS due_count
         """,
-        (course_id, course_id, course_id),
+        {"course_id": course_id, "user_id": user["id"]},
     ).fetchone()
 
     conversations = conn.execute(
         """
-        SELECT v.id, v.title, v.started_at, s.platform,
+        SELECT v.id, v.title, v.started_at, v.mode, s.platform,
                count(m.id) AS message_count,
                max(m.created_at) AS last_message_at
           FROM app.conversations v
           JOIN app.sources s ON s.id = v.source_id
           LEFT JOIN app.messages m ON m.conversation_id = v.id
          WHERE v.course_id = %s
-         GROUP BY v.id, v.title, v.started_at, s.platform
+         GROUP BY v.id, v.title, v.started_at, v.mode, s.platform
          ORDER BY coalesce(max(m.created_at), v.started_at) DESC NULLS LAST, v.id DESC
-         LIMIT 12
+         LIMIT 30
         """,
         (course_id,),
     ).fetchall()
+    imported = [row for row in conversations if row["platform"] != "learning_space"][:8]
+    ai_sessions = [row for row in conversations if row["platform"] == "learning_space"][:6]
 
     tags = conn.execute(
         """
@@ -110,6 +128,8 @@ def course_detail(conn, course_id: int, user: dict) -> dict:
         "members": members,
         "counts": counts,
         "conversations": conversations,
+        "imported": imported,
+        "ai_sessions": ai_sessions,
         "tags": tags,
     }
 

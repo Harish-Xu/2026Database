@@ -134,7 +134,7 @@
             <time class="muted">{{ msg.created_at | dt }}</time>
             {% if msg.annotation_count %}<span class="chip">{{ msg.annotation_count }} 条批注</span>{% endif %}
           </header>
-          <div class="msg-body">{{ msg.content | highlight(q) }}</div>
+          <div class="msg-body md">{{ msg.content | md_highlight(q) }}</div>
           {% if msg.annotations %}
             <div class="msg-annotations">
               {% for note in msg.annotations %}

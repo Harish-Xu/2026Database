@@ -19,6 +19,7 @@ dependencies = [
     "sqlparse>=0.5",
     "sqlglot>=26",
     "python-dotenv>=1.0",
+    "markdown-it-py>=3",
 ]
 
 [dependency-groups]

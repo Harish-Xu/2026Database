@@ -1,10 +1,27 @@
 {% extends "base.html" %}
 
-{% block title %}Text2SQL{% endblock %}
-{% block page_title %}Text2SQL{% endblock %}
-{% block page_subtitle %}用自然语言查询自己的学习数据；生成结果先校验，再交给只读角色执行{% endblock %}
+{% block title %}数据库{% endblock %}
+{% block page_title %}数据库{% endblock %}
+{% block page_subtitle %}用自然语言查询自己的学习数据；生成结果先校验，再交给只读角色在 t2s 视图上执行{% endblock %}
 
 {% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>这边为什么是安全的</h2>
+    <span class="muted">四道关卡，任一失败都不会执行</span>
+  </div>
+  <ol class="db-steps">
+    <li><strong>AST 守卫</strong><span>只允许单条 SELECT / WITH；拒绝 DML、表函数、锁与危险函数。</span></li>
+    <li><strong>EXPLAIN 预检</strong><span>估算代价超过阈值直接拦截，避免笛卡尔积拖垮演示库。</span></li>
+    <li><strong>只读角色</strong><span>以 t2s_reader 执行：只能 SELECT t2s 视图，默认只读事务、3 秒超时。</span></li>
+    <li><strong>行级范围</strong><span>视图按 app.user_id 过滤，同一句 SQL 换个账号就看不到别人的数据。</span></li>
+  </ol>
+  <p class="muted hint">
+    你查到的每一行都来自 <span class="mono">t2s.v_my_*</span> 视图，而不是 app 基表；
+    被拒绝和失败的语句都会写入 Text2SQL 审计日志。
+  </p>
+</section>
+
 <section class="panel">
   <div class="panel-head">
     <h2>提问</h2>
@@ -27,7 +44,7 @@
   </div>
 
   <div class="notice">
-    <p>安全边界：只允许单条 SELECT / WITH；仅能访问 <span class="mono">t2s</span> 权限视图；以只读角色执行；3 秒超时；最多返回 200 行。执行失败或被拒绝的语句都会写入审计日志。</p>
+    <p>安全边界：只允许单条 SELECT / WITH；仅能访问 <span class="mono">t2s</span> 权限视图；以只读角色执行；3 秒超时；最多返回 200 行。</p>
   </div>
 </section>
 
@@ -53,6 +70,20 @@
     </table>
   </div>
   <p class="empty" id="t2s-empty" hidden>查询成功，但没有匹配的数据。</p>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>更多数据库能力</h2>
+    <span class="muted">它们都跑在同一个 PostgreSQL 上</span>
+  </div>
+  <ul class="db-links">
+    <li><a class="link" href="/stats">学习统计</a><span>课程排名、月度活跃补零、批注解决率与复习状态</span></li>
+    <li><a class="link" href="/tags/graph">知识先修图</a><span>tag_edges 有向无环图，递归 CTE 求先修闭包</span></li>
+    {% if admin_user %}
+      <li><a class="link" href="/admin/observability">数据库观测</a><span>库大小、缓存命中、pg_stat_io、慢查询与白名单执行计划</span></li>
+    {% endif %}
+  </ul>
 </section>
 
 <section class="panel">

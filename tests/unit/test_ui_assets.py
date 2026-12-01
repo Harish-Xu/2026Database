@@ -13,6 +13,42 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def test_dialogue_kind_separates_imported_from_ai_sessions():
+    from app.web import dialogue_kind, dialogue_kind_label
+
+    assert dialogue_kind("qoder", "theory") == "imported"
+    assert dialogue_kind("codex", None) == "imported"
+    assert dialogue_kind("learning_space", "theory") == "theory"
+    assert dialogue_kind("learning_space", "quiz") == "quiz"
+    assert dialogue_kind_label("chatgpt", "theory") == "导入对话"
+    assert dialogue_kind_label("learning_space", "quiz") == "出题练习"
+
+
+def test_primary_nav_keeps_five_entries_and_buries_tools():
+    nav = _read(TEMPLATES / "base.html")
+    for href, label in (
+        ("/dashboard", "今天"),
+        ("/courses", "课程"),
+        ("/conversations", "会话"),
+        ("/reviews", "复习"),
+        ("/text2sql", "数据库"),
+    ):
+        assert f'href="{href}"' in nav, href
+        assert f">{label}</a>" in nav, label
+    # 配置型页面收进「更多」，但仍可直达
+    assert 'class="nav-more"' in nav
+    for href in ("/imports", "/inbox", "/tokens", "/share", "/stats"):
+        assert f'href="{href}"' in nav, href
+
+
+def test_mobile_tabbar_matches_primary_nav():
+    nav = _read(TEMPLATES / "base.html")
+    tabbar = nav.split('class="mobile-tabbar"', 1)[1]
+    for href in ("/dashboard", "/courses", "/conversations", "/reviews", "/text2sql"):
+        assert f'href="{href}"' in tabbar, href
+    assert 'class="tab" type="button" data-nav-toggle' not in tabbar
+
+
 def test_token_page_documents_one_time_secret_and_ingest_contract():
     body = _read(TEMPLATES / "tokens" / "list.html")
     assert "只显示这一次" in body

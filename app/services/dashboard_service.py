@@ -23,9 +23,17 @@ def student_dashboard(conn, user_id: int) -> dict[str, Any]:
             (SELECT count(*) FROM app.messages m
                JOIN accessible_conv ac ON ac.id = m.conversation_id) AS message_count,
             (SELECT count(*) FROM app.review_items
-              WHERE user_id = %s AND status <> 'mastered') AS pending_review_count
+              WHERE user_id = %s AND status <> 'mastered') AS pending_review_count,
+            (SELECT count(*) FROM accessible_conv ac
+              WHERE ac.course_id IS NULL) AS inbox_count,
+            (SELECT count(*) FROM app.review_items
+              WHERE user_id = %s AND status <> 'mastered'
+                AND due_date <= current_date) AS due_today_count,
+            (SELECT count(*) FROM accessible_conv ac
+              WHERE NOT EXISTS (SELECT 1 FROM app.conversation_tags ct
+                                 WHERE ct.conversation_id = ac.id)) AS untagged_count
         """,
-        (user_id, user_id, user_id, user_id),
+        (user_id, user_id, user_id, user_id, user_id),
     ).fetchone()
 
     recent = conn.execute(

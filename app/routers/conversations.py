@@ -41,6 +41,7 @@ def conversation_list(
         tag_id=_to_int(params.get("tag_id")),
         date_from=params.get("date_from"),
         date_to=params.get("date_to"),
+        kind=params.get("kind"),
         page=_to_int(params.get("page")) or 1,
         cursor=before or after,
         direction="before" if before else "after",
@@ -58,11 +59,27 @@ def conversation_list(
             return None
         return "/conversations?" + urlencode([*filters, (name, value)])
 
+    counts = options["kind_counts"]
+    total_all = counts["imported"] + counts["theory"] + counts["quiz"]
+    tabs = []
+    for key, label, count in (
+        ("", "全部", total_all),
+        ("imported", "导入对话", counts["imported"]),
+        ("theory", "理论答疑", counts["theory"]),
+        ("quiz", "出题练习", counts["quiz"]),
+    ):
+        query = [(k, v) for k, v in filters if k != "kind"]
+        if key:
+            query.append(("kind", key))
+        href = "/conversations" + (f"?{urlencode(query)}" if query else "")
+        tabs.append({"key": key, "label": label, "count": count, "href": href})
+
     return render(
         request,
         "conversations/list.html",
         **data,
         **options,
+        tabs=tabs,
         prev_url=cursor_url("before", data["prev_cursor"]),
         next_url=cursor_url("after", data["next_cursor"]),
     )

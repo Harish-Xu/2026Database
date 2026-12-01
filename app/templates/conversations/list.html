@@ -2,10 +2,20 @@
 
 {% block title %}会话{% endblock %}
 {% block page_title %}会话{% endblock %}
-{% block page_subtitle %}按课程、标签、日期与关键词检索问答记录{% endblock %}
+{% block page_subtitle %}导入的资料与你发起的 AI 学习分开看：导入对话可批注复习，理论答疑/出题练习只用于学习{% endblock %}
 
 {% block content %}
+<nav class="kind-tabs" aria-label="会话类型">
+  {% for tab in tabs %}
+    <a class="kind-tab {% if kind == tab.key %}active{% endif %}" href="{{ tab.href }}"
+       {% if kind == tab.key %}aria-current="page"{% endif %}>
+      {{ tab.label }}<span class="kind-count">{{ tab.count }}</span>
+    </a>
+  {% endfor %}
+</nav>
+
 <form method="get" action="/conversations" class="filter-bar">
+  <input type="hidden" name="kind" value="{{ kind }}">
   <label class="field field-search">
     <span>关键词</span>
     <input name="q" value="{{ q }}" maxlength="100" placeholder="搜索标题或消息内容">
@@ -46,7 +56,6 @@
     <a class="btn btn-ghost" href="/conversations">重置</a>
   </div>
 </form>
-
 <div class="result-head">
   <p>共 <b>{{ total }}</b> 个会话{% if rows %} · 本页 {{ rows | length }} 条{% endif %}</p>
   {% if q %}<span class="chip chip-seal">关键词：{{ q }}</span>{% endif %}
@@ -64,9 +73,13 @@
           <div class="conv-card-head">
             <a class="conv-title" href="{{ link }}">{{ row.title | highlight(q) }}</a>
             <div class="record-meta">
+              {% set dkind = dialogue_kind(row.platform, row.mode) %}
               {% if row.course_code %}<span class="chip chip-soft">{{ row.course_code }} · {{ row.course_name }}</span>{% else %}<span class="chip">未归类</span>{% endif %}
-              <span class="chip">{{ platform_label(row.platform) }}</span>
-              <span class="chip {% if row.mode == 'quiz' %}chip-seal{% else %}chip-soft{% endif %}">{{ '出题练习' if row.mode == 'quiz' else '理论对话' }}</span>
+              {% if dkind == 'imported' %}
+                <span class="chip">{{ platform_label(row.platform) }}</span>
+              {% else %}
+                <span class="chip {% if dkind == 'quiz' %}chip-seal{% else %}chip-warn{% endif %}">{{ dialogue_kind_label(row.platform, row.mode) }}</span>
+              {% endif %}
               {% if row.is_archived %}<span class="badge">已归档</span>{% endif %}
             </div>
           </div>

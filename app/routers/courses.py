@@ -55,6 +55,7 @@ def course_detail(
         candidates=candidates,
         mastery=mastery,
         mastery_summary=tutor_service.mastery_summary(mastery),
+        knowledge_points=tutor_service.knowledge_points(conn, user["id"], course_id),
     )
 
 

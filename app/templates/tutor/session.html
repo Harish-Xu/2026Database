@@ -30,7 +30,7 @@
           {% if message.knowledge_point %} · {{ message.knowledge_point }}{% endif %}
           {% if message.score is not none %} · 得分 {{ message.score }}/10{% endif %}
         </div>
-        <div class="chat-body">{{ message.content }}</div>
+        <div class="chat-body md">{{ message.content | md }}</div>
       </article>
     {% endfor %}
   </div>
