@@ -219,6 +219,14 @@ def build_checks(conn, t2s_conn, report: Report) -> dict:
             "trg_knowledge_mastery_access",
             "trg_quiz_attempts_access",
             "trg_quiz_attempts_mastery",
+            "trg_study_groups_leader",
+            "trg_group_members_leader",
+            "trg_group_courses_member",
+            "trg_group_courses_access",
+            "trg_group_conversations_member",
+            "trg_group_knowledge_points_member",
+            "trg_conversation_knowledge_points_course",
+            "trg_annotations_group",
         }
         missing_trg = required_triggers - triggers
         _ok(not missing_trg, f"缺少触发器：{sorted(missing_trg)}")

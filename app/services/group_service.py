@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import secrets
-
 from ..errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from ..permissions import can_access_conversation, get_course_role
 
@@ -149,17 +147,21 @@ def create_group(conn, user: dict, name: str, description: str | None = None) ->
     with conn.transaction():
         row = conn.execute(
             """
-            INSERT INTO app.study_groups (name, description, owner_id, join_code)
-            VALUES (%s, %s, %s, %s)
+            INSERT INTO app.study_groups (name, description, owner_id)
+            VALUES (%s, %s, %s)
             RETURNING id
             """,
-            (
-                _clean_name(name),
-                _clean_description(description),
-                user["id"],
-                secrets.token_urlsafe(6)[:12],
-            ),
+            (_clean_name(name), _clean_description(description), user["id"]),
         ).fetchone()
+        # 触发器也会写入组长；这里显式再写一次，保证建群与成员记录同事务提交
+        conn.execute(
+            """
+            INSERT INTO app.group_members (group_id, user_id, role)
+            VALUES (%s, %s, 'leader')
+            ON CONFLICT (group_id, user_id) DO UPDATE SET role = 'leader'
+            """,
+            (row["id"], user["id"]),
+        )
     return row["id"]
 
 
