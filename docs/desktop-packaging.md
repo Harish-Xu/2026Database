@@ -269,12 +269,12 @@ CI（`.github/workflows/desktop.yml`，仅 `workflow_dispatch` 与 `v*` 触发�
 
 | 项目 | 预算 | 当前实测 | 判断 |
 | --- | --- | --- | --- |
-| Windows 安装包 | ≤120 MB | **38.0 MiB**（NSIS，x64，0.6.0） | 通过 |
+| Windows 安装包 | ≤120 MB | **38.0 MiB**（NSIS，x64，0.6.1） | 通过 |
 | Windows 安装后 | ≤350 MB | 约 115 MiB（资源 105.4 MiB + 主程序约 9.6 MiB） | 通过 |
-| macOS DMG | ≤150 MB | **58.1 MiB**（DMG，arm64，0.6.0） | 通过 |
-| 首次启动 | 可接受 | 构建内 `--smoke` Windows 24.0 s（含迁移 015 回填）/ macOS 6.5 s | 通过 |
+| macOS DMG | ≤150 MB | **58.1 MiB**（DMG，arm64，0.6.1） | 通过 |
+| 首次启动 | 可接受 | 构建内 `--smoke` Windows 8.0 s / macOS 4.9 s | 通过 |
 
-安装包体积与构建内 `--smoke` 耗时来自 0.6.0 的 Windows / macOS CI 构建（2026-12-01）；安装后首次启动
+安装包体积与构建内 `--smoke` 耗时来自 0.6.1 的 Windows / macOS CI 构建（2026-12-01）；安装后首次启动
 与热启动数据来自本机 Windows 11 x64 安装实测（2026-10-29，0.2.0，流程未变）。安装到含中文的目录、
 数据目录也使用中文路径时，`--smoke` 同样通过；`initdb` 前会为两者建立 `subst` 盘符。
 
@@ -343,3 +343,9 @@ NSIS 38.0 MiB（SHA-256 `6e50add6…c0a528`）、DMG 58.1 MiB（`48430817…a0e7
 体积报告与 `SHA256SUMS.txt` 一并上传。构建内 smoke：Windows 24.0 s（含迁移 015 回填）、macOS 6.5 s。
 本版新增群组共享（课程/会话/知识点）、课程级知识点与 AI 抽取建议、两类对话拆分，并提供
 `APP_ENV=lan` 局域网部署与 `deploy/` 脚本。0.5.0 → 0.6.0 会执行迁移 015，首次启动自动备份。
+
+2026-12-01 发布 [v0.6.1](https://github.com/ycl-berserk/2026Database/releases/tag/v0.6.1)：
+NSIS 38.1 MiB（SHA-256 `32a55018…a691b3`）、DMG 58.1 MiB（`8a19fa55…ed0ac`），
+体积报告与 `SHA256SUMS.txt` 一并上传。构建内 smoke：Windows 8.0 s、macOS 4.9 s。
+本版修复 0.6.0 Docker 镜像缺少 `markdown-it-py` 导致容器启动失败，并新增
+`requirements.txt` 与 `pyproject.toml` 的同步校验；无新迁移。

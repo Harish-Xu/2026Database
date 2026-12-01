@@ -1,9 +1,9 @@
 # 项目交接：Learning Space（下一个对话先读这里）
 
 > 更新时间：2026-12-01
-> 当前基线：`v0.6.0`（tag `4e88794`，Windows NSIS / macOS DMG 已发布）；27 张表、22 个视图、21 个触发器、83 个索引、454 个 pytest、44/44 验收
+> 当前基线：`v0.6.1`（tag `ad49f73`，Windows NSIS / macOS DMG 已发布）；27 张表、22 个视图、21 个触发器、83 个索引、454 个 pytest、44/44 验收
 > 远程：`https://github.com/ycl-berserk/2026Database`
-> 工作区：`main` 与 `origin/main` 同步；v0.6.0 发布群组共享、课程级知识点、两类对话产品化与局域网部署。
+> 工作区：`main` 与 `origin/main` 同步；v0.6.0 发布群组共享、课程级知识点、两类对话产品化与局域网部署；v0.6.1 修复 Docker 镜像缺少 markdown-it-py。
 >
 > 给下一个对话的建议顺序：**本文件 → `README.md` 第一节「数据库设计」 → `docs/report.md` → `docs/demo-script.md` → `docs/design.md`**。涉及具体任务时再读对应代码。
 
@@ -136,6 +136,7 @@ tests/unit|integration|e2e/
 | 提交 | 内容 |
 | --- | --- |
 | `4c61989` | 群组共享、课程级知识点、掌握度换键（迁移 015） |
+| `9b0e5a2` | Docker 镜像补齐 markdown-it-py，requirements 同步校验 |
 | `7fa5a78` | 局域网部署：`APP_ENV=lan`、deploy/ 与 docs/deployment.md |
 | `129300e` | 信息架构重排与 Markdown 渲染（5 条主线、会话三态、markdown-it-py） |
 | `dfe63ce` | README 改为数据库主线，报告与需求按数据库重排 |
