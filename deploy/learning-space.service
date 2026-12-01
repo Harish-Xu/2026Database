@@ -1,0 +1,19 @@
+[Unit]
+Description=Learning Space (docker compose, campus LAN)
+Documentation=file:/opt/learning-space/docs/deployment.md
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# 按实际部署目录修改；必须是包含 docker-compose.yml 的仓库根目录。
+WorkingDirectory=/opt/learning-space
+# 需要能访问 docker 守护进程：要么用 root，要么把运行用户加入 docker 组。
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f deploy/docker-compose.lan.yml up -d
+ExecStop=/usr/bin/docker compose -f docker-compose.yml -f deploy/docker-compose.lan.yml down
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

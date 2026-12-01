@@ -8,7 +8,8 @@ services:
       POSTGRES_DB: learning_space
       TZ: Asia/Shanghai
     ports:
-      - "5433:5432"
+      # 只发布到宿主机回环地址：本机脚本可连 5433，局域网其他机器连不上。
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     command:
@@ -35,6 +36,12 @@ services:
       TEST_DATABASE_URL: postgresql://ls_app:ls_app_dev_pw@db:5432/learning_space_test
       SESSION_SECRET: ${SESSION_SECRET:-dev-only-change-me-please-32-chars}
       APP_ENV: ${APP_ENV:-dev}
+      # 容器内监听地址；对外范围由上面的 ports 决定（LS_BIND_HOST 仅桌面模式使用）
+      BIND_HOST: ${BIND_HOST:-0.0.0.0}
+      # 只有反向代理终止 HTTPS 时才有意义；dev/lan 默认明文 HTTP
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      # 与 db 服务保持同一时区：避免页面“今天”和数据库 current_date 差 8 小时
+      TZ: ${TZ:-Asia/Shanghai}
       INIT_DB: ${INIT_DB:-1}
       SEED_DEMO: ${SEED_DEMO:-1}
       TEXT2SQL_MODE: ${TEXT2SQL_MODE:-auto}

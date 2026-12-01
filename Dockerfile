@@ -31,4 +31,6 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
 
 ENTRYPOINT ["/app/scripts/docker_entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 容器内必须监听 0.0.0.0 才能被宿主/局域网访问；BIND_HOST 可在 .env 覆盖。
+# 对外暴露范围由 docker-compose 的 ports 决定，与容器内监听地址无关。
+CMD ["sh", "-c", "exec uvicorn app.main:app --host \"${BIND_HOST:-0.0.0.0}\" --port \"${PORT:-8000}\""]

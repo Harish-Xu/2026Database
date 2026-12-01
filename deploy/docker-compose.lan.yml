@@ -1,0 +1,34 @@
+# 校内服务器（Linux + Docker，局域网 HTTP）覆盖配置
+#
+# 用法（在仓库根目录）：
+#     docker compose -f docker-compose.yml -f deploy/docker-compose.lan.yml up -d --build
+#
+# 只覆盖局域网友好项，不改动主 compose 的构建与网络结构：
+#   - APP_ENV=lan：允许明文 HTTP Cookie，但强制要求非默认 SESSION_SECRET
+#   - SEED_DEMO 默认 0：不把 alice/bob/admin 演示账号写进正式库
+#   - restart: unless-stopped：服务器重启后自动拉起
+#   - 数据库连接串可由 LAN_* 环境变量覆盖（默认仍是开发密码，见 docs/deployment.md 的轮换步骤）
+#
+# 注意：数据库端口在 docker-compose.yml 里只发布到 127.0.0.1:5433，
+# 这里不再重复映射，局域网其他机器无法直连 PostgreSQL。
+
+services:
+  db:
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      # 只在首次 initdb 生效；已有数据卷时修改它不会改密码，需要用 ALTER ROLE。
+      POSTGRES_PASSWORD: ${LAN_POSTGRES_PASSWORD:-postgres}
+
+  app:
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-lan}
+      INIT_DB: ${INIT_DB:-1}
+      SEED_DEMO: ${SEED_DEMO:-0}
+      # 容器内必须监听 0.0.0.0；宿主机侧的访问范围由 ports 与防火墙控制。
+      BIND_HOST: ${BIND_HOST:-0.0.0.0}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      DATABASE_URL: ${LAN_DATABASE_URL:-postgresql://ls_app:ls_app_dev_pw@db:5432/learning_space}
+      T2S_DATABASE_URL: ${LAN_T2S_DATABASE_URL:-postgresql://t2s_reader:t2s_dev_pw@db:5432/learning_space}
+      ADMIN_DATABASE_URL: ${LAN_ADMIN_DATABASE_URL:-postgresql://postgres:postgres@db:5432/postgres}

@@ -4,6 +4,8 @@
 __pycache__
 *.pyc
 .pytest_cache
+.hypothesis
+.ruff_cache
 node_modules
 .npm
 .env
@@ -12,8 +14,18 @@ node_modules
 data/uploads/*
 !data/uploads/.gitkeep
 data/verification/*
+data/backups
+data/logs
+data/*.log
+*.log
 docs
 tests
 extension
 package.json
 package-lock.json
+# 以下目录只服务于桌面安装包/汇报材料，Web 镜像不需要；它们合计可达 GB 级，
+# 留在构建上下文里会让 COPY 失败或构建极慢。
+desktop
+dist
+packaging
+learning_space.egg-info
