@@ -2032,7 +2032,7 @@ dependencies = [
 
 [[package]]
 name = "learning-space-desktop"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "arboard",
  "netdev",
