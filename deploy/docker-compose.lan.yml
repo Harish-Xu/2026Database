@@ -29,6 +29,12 @@ services:
       # 容器内必须监听 0.0.0.0；宿主机侧的访问范围由 ports 与防火墙控制。
       BIND_HOST: ${BIND_HOST:-0.0.0.0}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      # 登录页给出「测试账号」入口；账号文件放在 ./deploy/accounts/demo-accounts.csv
+      SHOW_DEMO_ACCOUNTS: ${SHOW_DEMO_ACCOUNTS:-1}
+      DEMO_ACCOUNTS_FILE: /accounts/demo-accounts.csv
       DATABASE_URL: ${LAN_DATABASE_URL:-postgresql://ls_app:ls_app_dev_pw@db:5432/learning_space}
       T2S_DATABASE_URL: ${LAN_T2S_DATABASE_URL:-postgresql://t2s_reader:t2s_dev_pw@db:5432/learning_space}
       ADMIN_DATABASE_URL: ${LAN_ADMIN_DATABASE_URL:-postgresql://postgres:postgres@db:5432/postgres}
+    volumes:
+      # 只读挂载测试账号目录；文件不存在时页面显示空状态，不会报错
+      - ./deploy/accounts:/accounts:ro

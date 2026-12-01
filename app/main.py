@@ -227,6 +227,7 @@ from .routers import (  # noqa: E402
     conversations,
     courses,
     dashboard,
+    demo,
     groups,
     harness,
     imports,
@@ -244,6 +245,7 @@ from .routers import (  # noqa: E402
 )
 
 app.include_router(auth.router)
+app.include_router(demo.router)
 app.include_router(setup.router)
 app.include_router(api.router)
 app.include_router(mcp.router)

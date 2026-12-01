@@ -30,3 +30,5 @@ report-deck/
 *.pptx
 # macos 无用产物
 .DS_Store
+# 服务器测试账号（不要提交）
+deploy/accounts/*.csv

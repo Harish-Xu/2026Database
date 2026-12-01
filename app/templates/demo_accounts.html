@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block title %}测试账号{% endblock %}
+{% block page_title %}测试账号{% endblock %}
+{% block page_subtitle %}课程演示用的共享账号：登录后可以建课、导入、建群组；数据会保留在服务器上{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>可用账号</h2>
+    <a class="link" href="/login">去登录 →</a>
+  </div>
+  {% if accounts %}
+    <div class="table-wrap">
+      <table class="table table-stack">
+        <thead><tr><th>账号</th><th>密码</th><th>角色</th><th>说明</th></tr></thead>
+        <tbody>
+          {% for account in accounts %}
+            <tr>
+              <td data-label="账号" class="mono">{{ account.username }}</td>
+              <td data-label="密码" class="mono">{{ account.password }}</td>
+              <td data-label="角色">{{ role_label(account.role) }}</td>
+              <td data-label="说明">{{ account.display_name }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted hint">
+      这些是测试账号，密码由管理员统一维护；请不要修改密码，避免其他人登录不了。
+      管理员账号不在这个列表里。
+    </p>
+  {% else %}
+    <p class="empty">管理员还没有放测试账号文件（<span class="mono">data/demo-accounts.csv</span>）。</p>
+  {% endif %}
+</section>
+{% endblock %}

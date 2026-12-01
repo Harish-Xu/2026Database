@@ -29,7 +29,12 @@ def login_page(request: Request, conn=Depends(get_conn)):
         return RedirectResponse("/dashboard", status_code=303)
     ensure_csrf(request)
     next_url = safe_next(request.query_params.get("next"))
-    return render(request, "login.html", next_url=next_url)
+    return render(
+        request,
+        "login.html",
+        next_url=next_url,
+        show_demo_accounts=settings.show_demo_accounts,
+    )
 
 
 @router.post("/login")
@@ -58,6 +63,7 @@ async def login_submit(request: Request, conn=Depends(get_conn)):
             error="用户名或密码错误，或账号已被停用。",
             username=username,
             next_url=next_url,
+            show_demo_accounts=settings.show_demo_accounts,
         )
 
     login_throttle.reset_user(ip, username)

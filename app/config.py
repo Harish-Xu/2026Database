@@ -120,6 +120,15 @@ class Settings:
             os.getenv("LS_DATA_DIR") or BASE_DIR / "data"
         ).resolve()
     )
+    # 服务器演示：把测试账号写在 data/demo-accounts.csv（不在仓库里），登录页给出入口
+    show_demo_accounts: bool = field(
+        default_factory=lambda: env_flag("SHOW_DEMO_ACCOUNTS")
+    )
+    demo_accounts_file: Path = field(
+        default_factory=lambda: Path(
+            os.getenv("DEMO_ACCOUNTS_FILE") or BASE_DIR / "data" / "demo-accounts.csv"
+        ).resolve()
+    )
     session_max_age: int = field(
         default_factory=lambda: int(os.getenv("SESSION_MAX_AGE", str(60 * 60 * 24 * 7)))
     )
