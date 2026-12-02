@@ -1,9 +1,9 @@
 # 项目交接：Learning Space（下一个对话先读这里）
 
 > 更新时间：2026-12-02
-> 当前基线：`v0.10.1`（commit `929ec75`；Windows NSIS / macOS DMG 已发布）；27 张表、23 个视图、21 个触发器、83 个索引、463 个 pytest、44/44 验收
+> 当前基线：`v0.11.1`（tag `de874ad`；Windows NSIS / macOS DMG 已发布）；27 张表、23 个视图、21 个触发器、83 个索引、464 个 pytest、44/44 验收
 > 远程：`https://github.com/ycl-berserk/2026Database`
-> 工作区：`main` 与 `origin/main` 同步；v0.6.0 发布群组共享、课程级知识点、两类对话与局域网部署；v0.6.1 修复 Docker 镜像依赖；v0.7.0 增加组内掌握度看板与服务器运营脚本；v0.8.0 做信息架构去重；v0.9.0 增加登录页测试账号入口；0.10.0 桌面端支持本地/服务器双空间；0.10.1 本地空间换成暖色背景；0.11.0 本地空间改为「本地书房」纸面主题，并修复 Service Worker 升级后缓存旧 CSS 的问题。
+> 工作区：`main` 与 `origin/main` 同步；v0.6.0 发布群组共享、课程级知识点、两类对话与局域网部署；v0.6.1 修复 Docker 镜像依赖；v0.7.0 增加组内掌握度看板与服务器运营脚本；v0.8.0 做信息架构去重；v0.9.0 增加登录页测试账号入口；0.10.0 桌面端支持本地/服务器双空间；0.10.1 本地空间换成暖色背景；0.11.0 本地空间改为「本地书房」纸面主题，并修复 Service Worker 升级后缓存旧 CSS 的问题；0.11.1 修复出题练习的事务泄漏导致的整站卡死。
 >
 > 给下一个对话的建议顺序：**本文件 → `README.md` 第一节「数据库设计」 → `docs/report.md` → `docs/demo-script.md` → `docs/design.md`**。涉及具体任务时再读对应代码。
 
@@ -45,7 +45,7 @@
 ```bash
 .venv/Scripts/python.exe -m ruff check .        # 全绿
 .venv/Scripts/python.exe -m pyright app         # 0 errors
-.venv/Scripts/python.exe -m pytest -q           # 463 passed
+.venv/Scripts/python.exe -m pytest -q           # 464 passed
 .venv/Scripts/python.exe scripts/verify.py      # 44/44 PASS
 ```
 
