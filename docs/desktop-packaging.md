@@ -1,6 +1,6 @@
 # 桌面打包与个人模式
 
-> 状态：Phase 0 可行性、Phase 1 桌面运行时、Phase 2 Windows 打包、Phase 3 局域网共享、Phase 4 macOS 打包脚本与 CI、Phase 5 文档与发布准备完成（0.10.0）；macOS 已于 2026-12-01 本机验收，0.4.1 DMG 的 OpenSSL 签名问题已修复。
+> 状态：Phase 0 可行性、Phase 1 桌面运行时、Phase 2 Windows 打包、Phase 3 局域网共享、Phase 4 macOS 打包脚本与 CI、Phase 5 文档与发布准备完成（0.10.1）；macOS 已于 2026-12-01 本机验收，0.4.1 DMG 的 OpenSSL 签名问题已修复。
 >
 > 目标：把同一套 FastAPI + PostgreSQL 应用打成 Windows / macOS 安装包，每个用户的数据只存在本机；演示模式（Docker + 源码）保持不变。
 
@@ -294,6 +294,8 @@ CI（`.github/workflows/desktop.yml`，仅 `workflow_dispatch` 与 `v*` 触发�
 
 实现入口：`desktop/src-tauri/src/lib.rs` 的 `set_space` / `show_space_window` / `stop_local_services`，选择页是 `desktop/ui/space.html`；本地皮肤是 `app/static/local-space.css`，仅在 `LS_DESKTOP_MODE=1` 时加载（服务器空间仍用 `neo.css`）。
 
+本地空间的背景是三层缓慢漂移的模糊色团（陶土红 / 蜜黄 / 灰绿）加一层柔和阳光与纸面颗粒，色团分别以 64 s / 82 s / 96 s 交替漂移；`prefers-reduced-motion: reduce` 时全部停用，窄屏会降低模糊半径并隐藏阳光层。
+
 ---
 
 ## 9. 预算与降级路径
@@ -322,7 +324,7 @@ CI（`.github/workflows/desktop.yml`，仅 `workflow_dispatch` 与 `v*` 触发�
   手机真机（扫描二维码、导入、复习）仍需在同一 Wi-Fi 下人工验收；访客网络/AP 隔离无法访问。
 - **体积报告**：`packaging/build.py` 与 desktop workflow 已输出资源与安装包体积；后续接入发布门槛。
 
-## 11. 发布步骤（0.10.0）
+## 11. 发布步骤（0.10.1）
 
 MVP 不接入自动更新，按以下顺序手动发版：
 

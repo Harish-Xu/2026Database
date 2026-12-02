@@ -20,6 +20,7 @@
   {% endif %}
 </head>
 <body{% if desktop_mode %} class="space-local"{% endif %}>
+{% if desktop_mode %}{% include "partials/local_aurora.html" %}{% endif %}
 {% include "partials/desktop_frame.html" %}
 <a class="skip-link" href="#content">跳到主要内容</a>
 <div class="offline-banner" data-offline-banner role="status" aria-live="polite" hidden>
