@@ -1,6 +1,6 @@
 # 桌面打包与个人模式
 
-> 状态：Phase 0 可行性、Phase 1 桌面运行时、Phase 2 Windows 打包、Phase 3 局域网共享、Phase 4 macOS 打包脚本与 CI、Phase 5 文档与发布准备完成（0.9.0）；macOS 已于 2026-12-01 本机验收，0.4.1 DMG 的 OpenSSL 签名问题已修复。
+> 状态：Phase 0 可行性、Phase 1 桌面运行时、Phase 2 Windows 打包、Phase 3 局域网共享、Phase 4 macOS 打包脚本与 CI、Phase 5 文档与发布准备完成（0.10.0）；macOS 已于 2026-12-01 本机验收，0.4.1 DMG 的 OpenSSL 签名问题已修复。
 >
 > 目标：把同一套 FastAPI + PostgreSQL 应用打成 Windows / macOS 安装包，每个用户的数据只存在本机；演示模式（Docker + 源码）保持不变。
 
@@ -300,12 +300,12 @@ CI（`.github/workflows/desktop.yml`，仅 `workflow_dispatch` 与 `v*` 触发�
 
 | 项目 | 预算 | 当前实测 | 判断 |
 | --- | --- | --- | --- |
-| Windows 安装包 | ≤120 MB | **38.0 MiB**（NSIS，x64，0.9.0） | 通过 |
-| Windows 安装后 | ≤350 MB | 约 115 MiB（资源 105.4 MiB + 主程序约 9.6 MiB） | 通过 |
-| macOS DMG | ≤150 MB | **58.1 MiB**（DMG，arm64，0.9.0） | 通过 |
-| 首次启动 | 可接受 | 构建内 `--smoke` Windows 11.1 s / macOS 5.4 s | 通过 |
+| Windows 安装包 | ≤120 MB | **38.1 MiB**（NSIS，x64，0.10.0） | 通过 |
+| Windows 安装后 | ≤350 MB | 约 115 MiB（资源 105.8 MiB + 主程序约 9.6 MiB） | 通过 |
+| macOS DMG | ≤150 MB | **58.1 MiB**（DMG，arm64，0.10.0） | 通过 |
+| 首次启动 | 可接受 | 构建内 `--smoke` Windows 8.6 s / macOS 4.5 s | 通过 |
 
-安装包体积与构建内 `--smoke` 耗时来自 0.9.0 的 Windows / macOS CI 构建（2026-12-01）；安装后首次启动
+安装包体积与构建内 `--smoke` 耗时来自 0.10.0 的 Windows / macOS CI 构建（2026-12-02）；安装后首次启动
 与热启动数据来自本机 Windows 11 x64 安装实测（2026-10-29，0.2.0，流程未变）。安装到含中文的目录、
 数据目录也使用中文路径时，`--smoke` 同样通过；`initdb` 前会为两者建立 `subst` 盘符。
 
@@ -329,12 +329,12 @@ MVP 不接入自动更新，按以下顺序手动发版：
 1. 确认主分支 CI（`ci.yml`）与 `Desktop packaging` 的 Windows/macOS 两个 job 都通过；
    下载 artifacts：`windows-nsis` 的 `*.exe` 与 `macos-dmg` 的 `*.dmg`。
 2. 版本号：`pyproject.toml`、`app/mcp_server.py`、`desktop/package.json`、`desktop/package-lock.json`、
-   `desktop/src-tauri/{Cargo.toml,Cargo.lock,tauri.conf.json}` 保持一致（当前 `0.9.0`）。
-3. 打标签 `v0.9.0` 并推送，触发 `Desktop packaging` 重新构建（标签构建用于留档）。
+   `desktop/src-tauri/{Cargo.toml,Cargo.lock,tauri.conf.json}` 保持一致（当前 `0.10.0`）。
+3. 打标签 `v0.10.0` 并推送，触发 `Desktop packaging` 重新构建（标签构建用于留档）。
 4. 在 GitHub Release 上传 NSIS、DMG 与 `size-report.md`，附 SHA-256：
    `certutil -hashfile <安装包> SHA256`（Windows）或 `shasum -a 256 <dmg>`（macOS）。
 5. 发布说明至少包含：Windows SmartScreen / macOS Gatekeeper 绕过方式、数据目录位置、
-   LAN 共享的安全边界、从 0.3.0 升级时自动备份并执行迁移 013/014（0.9.0 新增 /demo-accounts 页面，无新迁移、无新视图）。
+   LAN 共享的安全边界、从 0.3.0 升级时自动备份并执行迁移 013/014（0.10.0 新增本地/服务器双空间，无新迁移、无新视图）。
 
 升级安装会覆盖程序资源，但保留 `LS_HOME`；首次启动检测到待执行迁移时先备份再迁移。
 
@@ -399,3 +399,10 @@ NSIS 38.0 MiB（SHA-256 `ec864e6f…12aedf`）、DMG 58.1 MiB（`863a112a…fab5
 本版新增登录页「查看课程测试账号」入口（`/demo-accounts`）：读取服务器
 `deploy/accounts/demo-accounts.csv`（0644、已 gitignore），由 `SHOW_DEMO_ACCOUNTS` 控制开关；
 无新迁移和新视图，桌面模式默认不开启。
+
+2026-12-02 发布 [v0.10.0](https://github.com/ycl-berserk/2026Database/releases/tag/v0.10.0)：
+NSIS 38.1 MiB（SHA-256 `4717669b…86caf1`）、DMG 58.1 MiB（`eedfba12…3d40d`），
+体积报告与 `SHA256SUMS.txt` 一并上传。构建内 smoke：Windows 8.6 s、macOS 4.5 s。
+本版把桌面端拆成**本地空间 / 服务器空间**：首次启动选择，托盘随时切换；本地空间离线、
+暖色皮肤，服务器空间直接加载网页端；两套身份按 origin 隔离，数据不自动同步。
+旧配置缺 `space` 字段按本地处理；无新迁移和新视图。
