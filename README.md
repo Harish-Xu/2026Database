@@ -182,7 +182,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 - **离线与移动端**：IndexedDB 快照 + 离线批注草稿 + 复习 outbox（事件 ID 幂等同步）；390px 优先的响应式布局，手机底部五个主 tab 与桌面侧栏一致。
 - **对外接口**：`ls search` / `ls import` 命令行，以及只读 MCP stdio 工具（令牌显式授予 `annotate` 才能写批注）。
 - **桌面个人模式（双空间）**：Tauri v2 安装包（Windows NSIS / macOS DMG），内置裁剪版 PostgreSQL 16 与 PyInstaller sidecar。首次启动先选空间：
-  - **本地空间**：数据只在本机、离线可用，界面是更暖的「本地空间」配色；
+  - **本地空间**：数据只在本机、离线可用，界面是动态暖色背景 + 深棕侧栏的「本地空间」皮肤；
   - **服务器空间**：直接打开课程服务器地址，功能与网页端完全一致，身份和课程数据都在服务器上。
   两个空间各自登录、互不影响，本地数据不会自动上传；托盘菜单「切换空间…」可随时切换。见 [`docs/desktop-packaging.md`](docs/desktop-packaging.md)。
 

@@ -302,12 +302,12 @@ CI（`.github/workflows/desktop.yml`，仅 `workflow_dispatch` 与 `v*` 触发�
 
 | 项目 | 预算 | 当前实测 | 判断 |
 | --- | --- | --- | --- |
-| Windows 安装包 | ≤120 MB | **38.1 MiB**（NSIS，x64，0.10.0） | 通过 |
+| Windows 安装包 | ≤120 MB | **38.1 MiB**（NSIS，x64，0.10.1） | 通过 |
 | Windows 安装后 | ≤350 MB | 约 115 MiB（资源 105.8 MiB + 主程序约 9.6 MiB） | 通过 |
-| macOS DMG | ≤150 MB | **58.1 MiB**（DMG，arm64，0.10.0） | 通过 |
-| 首次启动 | 可接受 | 构建内 `--smoke` Windows 8.6 s / macOS 4.5 s | 通过 |
+| macOS DMG | ≤150 MB | **57.8 MiB**（DMG，arm64，0.10.1） | 通过 |
+| 首次启动 | 可接受 | 构建内 `--smoke` Windows 7.7 s / macOS 4.7 s | 通过 |
 
-安装包体积与构建内 `--smoke` 耗时来自 0.10.0 的 Windows / macOS CI 构建（2026-12-02）；安装后首次启动
+安装包体积与构建内 `--smoke` 耗时来自 0.10.1 的 Windows / macOS CI 构建（2026-12-02）；安装后首次启动
 与热启动数据来自本机 Windows 11 x64 安装实测（2026-10-29，0.2.0，流程未变）。安装到含中文的目录、
 数据目录也使用中文路径时，`--smoke` 同样通过；`initdb` 前会为两者建立 `subst` 盘符。
 
@@ -408,3 +408,10 @@ NSIS 38.1 MiB（SHA-256 `4717669b…86caf1`）、DMG 58.1 MiB（`eedfba12…3d40
 本版把桌面端拆成**本地空间 / 服务器空间**：首次启动选择，托盘随时切换；本地空间离线、
 暖色皮肤，服务器空间直接加载网页端；两套身份按 origin 隔离，数据不自动同步。
 旧配置缺 `space` 字段按本地处理；无新迁移和新视图。
+
+2026-12-02 发布 [v0.10.1](https://github.com/ycl-berserk/2026Database/releases/tag/v0.10.1)：
+NSIS 38.1 MiB（SHA-256 `e1741ceb…df2c81`）、DMG 57.8 MiB（`dc664f56…36f66f`），
+体积报告与 `SHA256SUMS.txt` 一并上传。构建内 smoke：Windows 7.7 s、macOS 4.7 s。
+本版只给本地空间换肤：三层模糊色团缓慢漂移 + 阳光与纸面颗粒，面板半透明暖纸色，
+修正默认按钮与侧栏退出登录的可读性；`prefers-reduced-motion` 停用动画。
+无后端改动、无新迁移。
