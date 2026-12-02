@@ -1,0 +1,152 @@
+/* ============================================================
+   本地空间皮肤（仅桌面模式加载，且在 app.css 之后）
+   目标：更暖、更安静，像自己的房间；与服务器空间区分开。
+   ============================================================ */
+
+body.space-local {
+  --paper: #f6ead7;
+  --paper-2: #efdfc8;
+  --paper-3: #e7d3b6;
+  --ink: #2f241c;
+  --ink-2: #5a4738;
+  --ink-3: #8a7360;
+  --line: #e2cbae;
+  --line-strong: #cbaa83;
+  --seal: #b2503a;
+  --seal-soft: #f8e3d8;
+  --jade: #3e6b57;
+  --jade-soft: #e2ece5;
+  --amber: #a1741f;
+  --amber-soft: #f6ead2;
+  --white: #fffaf2;
+  --shadow: 0 1px 2px rgba(47, 36, 28, 0.05), 0 10px 26px rgba(47, 36, 28, 0.05);
+  --radius: 14px;
+  --radius-sm: 9px;
+  background:
+    radial-gradient(900px 520px at 8% -12%, rgba(178, 80, 58, 0.09), transparent 62%),
+    radial-gradient(760px 460px at 100% 0%, rgba(62, 107, 87, 0.07), transparent 60%),
+    var(--paper);
+}
+
+body.space-local .sidebar {
+  background: #34261d;
+  border-right-color: #241a13;
+}
+
+body.space-local .sidebar .brand-mark {
+  background: var(--seal);
+  box-shadow: 0 2px 10px rgba(178, 80, 58, 0.32);
+}
+
+body.space-local .nav-link.active {
+  background: rgba(255, 236, 214, 0.12);
+  border-left-color: #e2a97c;
+}
+
+body.space-local .app-shell {
+  background:
+    linear-gradient(180deg, rgba(255, 250, 242, 0.35), transparent 220px);
+}
+
+body.space-local .panel,
+body.space-local .card,
+body.space-local .login-card {
+  border-radius: var(--radius);
+  border-color: var(--line);
+  background: var(--white);
+  box-shadow: var(--shadow);
+}
+
+body.space-local .panel-head {
+  border-bottom-color: var(--line);
+}
+
+body.space-local h1,
+body.space-local h2,
+body.space-local h3 {
+  letter-spacing: 0.01em;
+}
+
+body.space-local .topbar h1 {
+  font-weight: 620;
+}
+
+body.space-local .btn-primary {
+  background: var(--seal);
+  border-color: var(--seal);
+  color: #fff8ef;
+}
+
+body.space-local .btn-primary:hover {
+  background: #9c4531;
+  border-color: #9c4531;
+}
+
+body.space-local .btn {
+  border-color: var(--line-strong);
+}
+
+body.space-local .btn:hover {
+  border-color: var(--ink-3);
+}
+
+body.space-local .search-trigger,
+body.space-local input:not([type="checkbox"]):not([type="radio"]),
+body.space-local select,
+body.space-local textarea {
+  border-radius: var(--radius-sm);
+  border-color: var(--line);
+  background: var(--white);
+}
+
+body.space-local .login-page,
+body.space-local.login-page {
+  background:
+    radial-gradient(860px 480px at 50% -10%, rgba(178, 80, 58, 0.1), transparent 62%),
+    var(--paper);
+}
+
+body.space-local .login-card {
+  border-width: 1px;
+}
+
+/* ---------- 本地空间标识 ---------- */
+.space-badge {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 11px;
+  background: rgba(255, 240, 220, 0.07);
+  color: #f3e7d7;
+}
+
+.space-badge svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: #e6b58c;
+}
+
+.space-badge strong {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.space-badge small {
+  display: block;
+  color: #c9b7a3;
+  font-size: 10.5px;
+}
+
+.local-chip {
+  margin: 2px 0 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink-3);
+  font-size: 11.5px;
+}

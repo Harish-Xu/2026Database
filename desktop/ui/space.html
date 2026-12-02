@@ -1,0 +1,215 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>选择空间 · 学习空间</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="space-page">
+    <main class="space-shell">
+      <header class="space-head">
+        <div class="brand">
+          <span class="dot" id="dot"></span>
+          <span>学习空间 · 桌面端</span>
+        </div>
+        <h1>先选一个空间</h1>
+        <p class="space-sub">
+          两个空间各自登录、互不影响。本地空间的数据只保存在这台电脑。
+        </p>
+        <p class="space-current" id="current" hidden></p>
+      </header>
+
+      <section class="space-card local" id="local-card" aria-labelledby="local-title">
+        <div class="space-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z" />
+          </svg>
+        </div>
+        <div class="space-body">
+          <span class="eyebrow">仅此一台电脑</span>
+          <h2 id="local-title">本地空间</h2>
+          <p>
+            内置数据库，断网也能用。课程、会话、批注都留在本机，
+            <strong>不会上传到服务器</strong>，适合自己整理的私人资料。
+          </p>
+          <p class="space-meta" id="local-meta">首次进入需要创建一个本地管理员账号。</p>
+        </div>
+        <button type="button" class="space-action" id="local-btn">进入本地空间</button>
+      </section>
+
+      <section class="space-card server" id="server-card" aria-labelledby="server-title">
+        <div class="space-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 18a4.5 4.5 0 0 1-.7-8.95A5.5 5.5 0 0 1 17 8.2 4 4 0 0 1 17 16" />
+            <path d="M9 20h6M12 17v3" />
+          </svg>
+        </div>
+        <div class="space-body">
+          <span class="eyebrow">课程服务器</span>
+          <h2 id="server-title">服务器空间</h2>
+          <p>
+            用服务器上的账号登录，课程、群组、共享内容和团队数据都在服务器上，
+            换一台电脑也能继续。需要校内网络或 VPN。
+          </p>
+          <label class="space-field" for="server-url">
+            <span>服务器地址</span>
+            <input
+              id="server-url"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="http://10.46.234.198:8000"
+            />
+          </label>
+          <p class="space-error" id="error" role="alert" hidden></p>
+        </div>
+        <button type="button" class="space-action" id="server-btn">连接服务器</button>
+      </section>
+
+      <p class="space-note">
+        本地空间和服务器空间的数据不会自动合并；需要搬运时请分别在两边导入。
+        服务器地址由课程管理员提供，例如 <code>http://10.46.234.198:8000</code>。
+      </p>
+
+      <div class="space-foot">
+        <button type="button" class="ghost" id="quit">退出</button>
+        <span class="space-version" id="version"></span>
+      </div>
+
+      <div class="space-busy" id="busy" hidden>
+        <div class="progress" aria-hidden="true"><span></span></div>
+        <p id="busy-text">正在启动本地空间…</p>
+        <p class="hint">首次启动需要初始化数据库，通常几秒钟；完成后窗口会自动打开。</p>
+      </div>
+    </main>
+
+    <script>
+      const bridge = window.__TAURI_INTERNALS__;
+      const localBtn = document.getElementById("local-btn");
+      const serverBtn = document.getElementById("server-btn");
+      const urlInput = document.getElementById("server-url");
+      const errorEl = document.getElementById("error");
+      const busyEl = document.getElementById("busy");
+      const busyText = document.getElementById("busy-text");
+      const currentEl = document.getElementById("current");
+      const versionEl = document.getElementById("version");
+
+      function invoke(command, args) {
+        if (bridge && bridge.invoke) {
+          return bridge.invoke(command, args);
+        }
+        return Promise.reject(new Error("桌面桥接不可用"));
+      }
+
+      function showError(message) {
+        errorEl.textContent = message;
+        errorEl.hidden = false;
+      }
+
+      function clearError() {
+        errorEl.hidden = true;
+        errorEl.textContent = "";
+      }
+
+      function setBusy(text) {
+        busyText.textContent = text;
+        busyEl.hidden = false;
+        localBtn.disabled = true;
+        serverBtn.disabled = true;
+      }
+
+      async function sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      async function closeSpaceWindow() {
+        try {
+          await invoke("close_space_window");
+        } catch (err) {
+          window.close();
+        }
+      }
+
+      localBtn.addEventListener("click", async () => {
+        clearError();
+        setBusy("正在启动本地空间…");
+        try {
+          await invoke("set_space", { space: "local", serverUrl: null });
+        } catch (err) {
+          busyEl.hidden = true;
+          localBtn.disabled = false;
+          serverBtn.disabled = false;
+          showError(String(err));
+          return;
+        }
+        for (let attempt = 0; attempt < 180; attempt += 1) {
+          try {
+            if (await invoke("local_ready")) {
+              await closeSpaceWindow();
+              return;
+            }
+          } catch (err) {
+            /* 启动过程中查询失败是正常的 */
+          }
+          await sleep(500);
+        }
+        busyEl.hidden = true;
+        localBtn.disabled = false;
+        serverBtn.disabled = false;
+        showError("本地服务启动超时，请查看日志目录后重试。");
+      });
+
+      serverBtn.addEventListener("click", async () => {
+        clearError();
+        const url = urlInput.value.trim();
+        if (!url) {
+          showError("请填写服务器地址，例如 http://10.46.234.198:8000");
+          urlInput.focus();
+          return;
+        }
+        setBusy("正在打开服务器空间…");
+        try {
+          await invoke("set_space", { space: "server", serverUrl: url });
+          await sleep(300);
+          await closeSpaceWindow();
+        } catch (err) {
+          busyEl.hidden = true;
+          localBtn.disabled = false;
+          serverBtn.disabled = false;
+          showError(String(err));
+        }
+      });
+
+      document.getElementById("quit").addEventListener("click", async () => {
+        try {
+          await invoke("quit_app");
+        } catch (err) {
+          window.close();
+        }
+      });
+
+      (async () => {
+        try {
+          const info = await invoke("desktop_space");
+          versionEl.textContent = info.version ? `v${info.version}` : "";
+          if (info.server_url) {
+            urlInput.value = info.server_url;
+          }
+          if (info.space === "local") {
+            currentEl.textContent = "当前：本地空间";
+            currentEl.hidden = false;
+            localBtn.textContent = "打开本地空间";
+          } else if (info.space === "server") {
+            currentEl.textContent = "当前：服务器空间";
+            currentEl.hidden = false;
+            serverBtn.textContent = "连接服务器";
+          }
+        } catch (err) {
+          showError("无法读取桌面配置，请退出后重试。");
+        }
+      })();
+    </script>
+  </body>
+</html>

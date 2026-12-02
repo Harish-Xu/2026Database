@@ -204,6 +204,7 @@ npm run build
 ```
 
 - 常规 Web 改动**不需要**重打桌面包。
+- 桌面端 0.10.0 起是**双空间**：本地空间（内嵌 PostgreSQL、离线、暖色皮肤）与服务器空间（直接加载服务器网页端，功能完全一致）。两套身份按 origin 隔离，数据不自动同步；配置在 `config.json` 的 `space` / `server_url`，托盘「切换空间…」或 `--server <url>` / `--local` 切换。详见 `docs/desktop-packaging.md` §8.5。
 - 改了 `app/` 或 sidecar 依赖后，需要重新构建 PyInstaller sidecar + NSIS，再跑 `--smoke`。
 - PyInstaller spec 位于 `packaging/sidecar/ls-server.spec`；注意 `collect_submodules("sqlglot.dialects")` 不能删。
 - 桌面数据目录：Windows `%LOCALAPPDATA%\com.learningspace.desktop`；安装目录本机为 `D:\Learning Space`。
