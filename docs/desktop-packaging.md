@@ -269,12 +269,12 @@ CI（`.github/workflows/desktop.yml`，仅 `workflow_dispatch` 与 `v*` 触发�
 
 | 项目 | 预算 | 当前实测 | 判断 |
 | --- | --- | --- | --- |
-| Windows 安装包 | ≤120 MB | **38.0 MiB**（NSIS，x64，0.8.0） | 通过 |
+| Windows 安装包 | ≤120 MB | **38.0 MiB**（NSIS，x64，0.9.0） | 通过 |
 | Windows 安装后 | ≤350 MB | 约 115 MiB（资源 105.4 MiB + 主程序约 9.6 MiB） | 通过 |
-| macOS DMG | ≤150 MB | **58.1 MiB**（DMG，arm64，0.8.0） | 通过 |
-| 首次启动 | 可接受 | 构建内 `--smoke` Windows 9.8 s / macOS 4.3 s | 通过 |
+| macOS DMG | ≤150 MB | **58.1 MiB**（DMG，arm64，0.9.0） | 通过 |
+| 首次启动 | 可接受 | 构建内 `--smoke` Windows 11.1 s / macOS 5.4 s | 通过 |
 
-安装包体积与构建内 `--smoke` 耗时来自 0.8.0 的 Windows / macOS CI 构建（2026-12-01）；安装后首次启动
+安装包体积与构建内 `--smoke` 耗时来自 0.9.0 的 Windows / macOS CI 构建（2026-12-01）；安装后首次启动
 与热启动数据来自本机 Windows 11 x64 安装实测（2026-10-29，0.2.0，流程未变）。安装到含中文的目录、
 数据目录也使用中文路径时，`--smoke` 同样通过；`initdb` 前会为两者建立 `subst` 盘符。
 
@@ -361,3 +361,10 @@ NSIS 38.1 MiB（SHA-256 `f5309805…3e5a41a`）、DMG 58.1 MiB（`a0f26e39…123
 体积报告与 `SHA256SUMS.txt` 一并上传。构建内 smoke：Windows 9.8 s、macOS 4.3 s。
 本版只做信息架构去重：AI 学习并入课程详情、标签更名主题标签、会话跳转统一、
 今天页与群组页减负；无新迁移和新视图。
+
+2026-12-01 发布 [v0.9.0](https://github.com/ycl-berserk/2026Database/releases/tag/v0.9.0)：
+NSIS 38.0 MiB（SHA-256 `ec864e6f…12aedf`）、DMG 58.1 MiB（`863a112a…fab5bb3`），
+体积报告与 `SHA256SUMS.txt` 一并上传。构建内 smoke：Windows 11.1 s、macOS 5.4 s。
+本版新增登录页「查看课程测试账号」入口（`/demo-accounts`）：读取服务器
+`deploy/accounts/demo-accounts.csv`（0644、已 gitignore），由 `SHOW_DEMO_ACCOUNTS` 控制开关；
+无新迁移和新视图，桌面模式默认不开启。

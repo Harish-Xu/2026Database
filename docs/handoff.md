@@ -1,9 +1,9 @@
 # 项目交接：Learning Space（下一个对话先读这里）
 
-> 更新时间：2026-12-01
-> 当前基线：`v0.8.0`（tag `83a8244`，Windows NSIS / macOS DMG 已发布）；27 张表、22 个视图、21 个触发器、83 个索引、454 个 pytest、44/44 验收
+> 更新时间：2026-12-02
+> 当前基线：`v0.9.0`（tag `d021b0b`，Windows NSIS / macOS DMG 已发布）；27 张表、23 个视图、21 个触发器、83 个索引、463 个 pytest、44/44 验收
 > 远程：`https://github.com/ycl-berserk/2026Database`
-> 工作区：`main` 与 `origin/main` 同步；v0.6.0 发布群组共享、课程级知识点、两类对话与局域网部署；v0.6.1 修复 Docker 镜像依赖；v0.7.0 增加组内掌握度看板与服务器运营脚本；v0.8.0 做信息架构去重。
+> 工作区：`main` 与 `origin/main` 同步；v0.6.0 发布群组共享、课程级知识点、两类对话与局域网部署；v0.6.1 修复 Docker 镜像依赖；v0.7.0 增加组内掌握度看板与服务器运营脚本；v0.8.0 做信息架构去重；v0.9.0 增加登录页测试账号入口（`/demo-accounts`）。
 >
 > 给下一个对话的建议顺序：**本文件 → `README.md` 第一节「数据库设计」 → `docs/report.md` → `docs/demo-script.md` → `docs/design.md`**。涉及具体任务时再读对应代码。
 
@@ -46,7 +46,7 @@
 .venv/Scripts/python.exe -m ruff check .        # 全绿
 .venv/Scripts/python.exe -m pyright app         # 0 errors
 .venv/Scripts/python.exe -m pytest -q           # 463 passed
-.venv/Scripts/python.exe scripts/verify.py      # 43/43 PASS
+.venv/Scripts/python.exe scripts/verify.py      # 44/44 PASS
 ```
 
 注：`docs/archive/roadmap.md` 为 v2 路线归档，数字不再维护；当前基线以本文件第 2 节和 `scripts/verify.py` 输出为准。
@@ -135,6 +135,8 @@ tests/unit|integration|e2e/
 ### 4.5 最近两次关键提交
 | 提交 | 内容 |
 | --- | --- |
+| `1cd3f24` | 登录页测试账号入口：`/demo-accounts` 读服务器 CSV，`SHOW_DEMO_ACCOUNTS` 控制 |
+| `59742e6` | 合并测试账号页（v0.9.0） |
 | `4c61989` | 群组共享、课程级知识点、掌握度换键（迁移 015） |
 | `9b0e5a2` | Docker 镜像补齐 markdown-it-py，requirements 同步校验 |
 | `d2c3a8b` | 组内掌握度看板（app/t2s 聚合视图 + 群组页面板） |
@@ -206,6 +208,14 @@ npm run build
 - PyInstaller spec 位于 `packaging/sidecar/ls-server.spec`；注意 `collect_submodules("sqlglot.dialects")` 不能删。
 - 桌面数据目录：Windows `%LOCALAPPDATA%\com.learningspace.desktop`；安装目录本机为 `D:\Learning Space`。
 - `.env` 在桌面数据目录中真实存在，**永远不要提交或打印**。
+
+### 5.5 校内服务器（局域网演示）
+
+- 部署与运维全部在 `docs/deployment.md`：compose 覆盖 `deploy/docker-compose.lan.yml`、批量建号 `deploy/create_accounts.py`、备份 `deploy/backup.sh`。
+- 测试账号：登录页底部「查看课程测试账号 →」进入 `/demo-accounts`；数据源是服务器上的
+  `deploy/accounts/demo-accounts.csv`（**0644**，容器内 `app` 用户要读），由 `SHOW_DEMO_ACCOUNTS` 开关控制。
+  管理员账号不放进该文件。详见第 6 节「把测试账号交给学生」。
+- 桌面版默认关闭该页面（`SHOW_DEMO_ACCOUNTS` 未开），本地登录页不会出现入口。
 
 ---
 
