@@ -166,7 +166,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 - 学生账号：`team01`–`team05`、`student01`（可以建课程、导入、建群、共享）
 - 管理员账号不公开，密码只保存在服务器 `~/.admin-credentials`
-- 账号密码**不写进本仓库**：本仓库是公开的；服务器上的账号文件是 `deploy/accounts/demo-accounts.csv`（权限 600，已在 `.gitignore` 中），由 `/demo-accounts` 页面读取展示
+- 账号密码**不写进本仓库**：本仓库是公开的；服务器上的账号文件是 `deploy/accounts/demo-accounts.csv`（权限 **644**，容器内 `app` 用户需要读权限，已在 `.gitignore` 中），由 `/demo-accounts` 页面读取展示
 
 服务器开启方式（部署时已配好）：`SHOW_DEMO_ACCOUNTS=1`，并把 `deploy/accounts/` 只读挂进容器的 `/accounts`；关闭时把该变量改回 0 即可，页面会返回 404。
 
