@@ -13,7 +13,8 @@ main_pool = ConnectionPool(
     max_size=8,
     open=False,
     timeout=10,
-    kwargs={"row_factory": dict_row},
+    # 防止同步 DB 调用在等锁时无限阻塞事件循环；超时后返回 5xx，而不是整站卡死。
+    kwargs={"row_factory": dict_row, "options": "-c lock_timeout=5000"},
 )
 
 t2s_pool = ConnectionPool(

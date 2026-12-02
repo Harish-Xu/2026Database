@@ -358,7 +358,10 @@ async def suggest(conn, user: dict, conversation_id: int) -> dict:
         raise ValidationError("该会话还没有可用内容")
 
     existing = list_course_points(conn, course_id)
-    if config.llm_enabled and config.llm_api_key:
+    use_llm = bool(config.llm_enabled and config.llm_api_key)
+    # 模型调用前结束只读事务，避免长时间占着连接。
+    conn.commit()
+    if use_llm:
         prompt = (
             "从下面的课程对话中提炼 1-5 个知识点（考点），用于出题与掌握度评估。"
             "优先复用课程已有知识点；没有合适的再提出新名称。"

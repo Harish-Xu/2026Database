@@ -6,6 +6,7 @@ import re
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.rows import dict_row
 
 from app.config import settings
 from app.db import get_conn
@@ -98,6 +99,30 @@ def test_tutor_redirects_to_course_and_creates_sessions(client, base, tutor_off)
     quiz_page = client.get(quiz.headers["location"])
     assert quiz_page.status_code == 200
     assert "作答" in quiz_page.text
+
+
+def test_quiz_session_commits_before_generating_question(base, tutor_off, db_url, conn):
+    """出题会话在调用模型前就要提交 source/conversation，不能把事务留到请求结束。"""
+    alice = _student(base, "alice")
+    with psycopg.connect(db_url, autocommit=False, row_factory=dict_row) as worker:
+        conversation_id = asyncio.run(
+            tutor_service.create_session(
+                worker,
+                alice,
+                course_id=base["courses"]["DB"],
+                session_mode="quiz",
+                knowledge_point_id=base["knowledge_point"],
+            )
+        )
+        assert worker.info.transaction_status == psycopg.pq.TransactionStatus.IDLE
+
+    with psycopg.connect(db_url, autocommit=True, row_factory=dict_row) as observer:
+        row = observer.execute(
+            "SELECT count(*) AS n FROM app.conversations "
+            "WHERE id = %s AND mode = 'quiz'",
+            (conversation_id,),
+        ).fetchone()
+        assert row["n"] == 1
 
 
 def _quiz_conversation(conn, base, user_id: int) -> int:

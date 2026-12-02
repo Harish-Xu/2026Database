@@ -324,7 +324,7 @@ CI（`.github/workflows/desktop.yml`，仅 `workflow_dispatch` 与 `v*` 触发�
   手机真机（扫描二维码、导入、复习）仍需在同一 Wi-Fi 下人工验收；访客网络/AP 隔离无法访问。
 - **体积报告**：`packaging/build.py` 与 desktop workflow 已输出资源与安装包体积；后续接入发布门槛。
 
-## 11. 发布步骤（0.11.0）
+## 11. 发布步骤（0.11.1）
 
 MVP 不接入自动更新，按以下顺序手动发版：
 

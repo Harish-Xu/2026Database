@@ -597,7 +597,6 @@ async def create_session(
         if session_mode == QUIZ and tag
         else f"理论答疑 · {course['code']}"
     )
-    source_id = _app_source(conn, user["id"])
     greeting = ""
     if session_mode == THEORY:
         snippet_count = len(build_context(conn, user["id"], course_id)["snippets"])
@@ -612,6 +611,9 @@ async def create_session(
                 "回答就会依据导入内容。AI 学习会话本身不计入上下文。"
             )
     with conn.transaction():
+        # source 和 conversation 必须在同一事务里创建并提交；
+        # 否则 source 的 INSERT 会留下一个外层事务，出题时长时间持有行锁。
+        source_id = _app_source(conn, user["id"])
         row = conn.execute(
             """
             INSERT INTO app.conversations
@@ -651,7 +653,10 @@ async def send_theory_message(conn, user: dict, conversation_id: int, content: s
 
     context = build_context(conn, user["id"], session["course_id"], query=text)
     config = ai_settings_service.get_config(conn)
-    if enabled(conn):
+    use_llm = enabled(conn)
+    # 外部模型调用前结束只读事务，避免长时间持有连接和快照。
+    conn.commit()
+    if use_llm:
         prompt = (
             "你在帮助用户复习一门大学课程。只依据下面提供的课程对话上下文回答；"
             "上下文没有的信息要明确说“课程记录里没有”，不要编造。"
@@ -701,8 +706,11 @@ async def ask_question(
     tag = _pick_knowledge_point(conn, user["id"], session["course_id"], knowledge_point_id)
     context = build_context(conn, user["id"], session["course_id"], knowledge_point_id=tag["id"])
     config = ai_settings_service.get_config(conn)
+    use_llm = enabled(conn)
+    # 调用模型前提交只读事务；否则请求会在等待模型时占着连接/事务。
+    conn.commit()
 
-    if enabled(conn):
+    if use_llm:
         prompt = (
             "你是课程助教，要针对一个知识点出一道简答题。只依据下面提供的课程对话出题，"
             "不要出选择题，不要重复历史问题。掌握度低时出基础概念题，掌握度高时出对比/应用题。"
@@ -811,7 +819,10 @@ async def answer_question(
     score: int
     feedback: str
     config = ai_settings_service.get_config(conn)
-    if enabled(conn):
+    use_llm = enabled(conn)
+    # 评分模型调用前结束只读事务。
+    conn.commit()
+    if use_llm:
         prompt = (
             "请根据参考答案和关键点，对学生的回答评分（1–10 的整数）。"
             "覆盖关键点、概念正确给高分；答非所问或事实错误给低分。"
