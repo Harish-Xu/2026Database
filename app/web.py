@@ -33,6 +33,7 @@ def _asset_version() -> str:
     files = (
         settings.static_dir / "app.css",
         settings.static_dir / "neo.css",
+        settings.static_dir / "local-space.css",
         settings.static_dir / "app.js",
     )
     newest = max(int(path.stat().st_mtime) for path in files if path.exists())
@@ -204,6 +205,7 @@ def render(
     context.setdefault("active_path", request.url.path)
     context.setdefault("today", date.today())
     context.setdefault("demo_mode", settings.is_dev)
+    context.setdefault("desktop_mode", settings.desktop_mode)
     return templates.TemplateResponse(
         request, template, context, status_code=status_code
     )

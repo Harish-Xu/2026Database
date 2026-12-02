@@ -18,11 +18,11 @@ use std::{env, io};
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
-use config::DesktopConfig;
+use config::{normalize_server_url, DesktopConfig, Space};
 use postgres::Postgres;
 
 const START_TIMEOUT: Duration = Duration::from_secs(90);
@@ -98,6 +98,74 @@ fn navigate(app: &AppHandle, path: &str) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+fn current_config(app: &AppHandle) -> DesktopConfig {
+    app.state::<DesktopState>()
+        .config
+        .lock()
+        .map(|config| config.clone())
+        .unwrap_or_default()
+}
+
+fn local_base_url(config: &DesktopConfig) -> String {
+    format!("http://127.0.0.1:{}/", config.app_port)
+}
+
+/// 打开（或聚焦）空间选择窗口；窗口内容来自 `desktop/ui/space.html`。
+fn show_space_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("space") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+    if let Err(err) = WebviewWindowBuilder::new(app, "space", WebviewUrl::App("space.html".into()))
+        .title("选择空间 · 学习空间")
+        .inner_size(780.0, 800.0)
+        .min_inner_size(560.0, 620.0)
+        .center()
+        .build()
+    {
+        boot_note(
+            &app.state::<DesktopState>().home,
+            &format!("打开空间选择窗口失败：{err}"),
+        );
+    }
+}
+
+/// 切到服务器空间时停掉本地 PostgreSQL 与 sidecar，释放端口与内存。
+fn stop_local_services(app: &AppHandle) {
+    let state = app.state::<DesktopState>();
+    stop_child(&state);
+    config::clear_state(&state.home);
+    let port = state
+        .config
+        .lock()
+        .map(|config| config.pg_port)
+        .unwrap_or(0);
+    if port > 0 {
+        let pg = Postgres::new(
+            state.pg_bin.clone(),
+            state.pg_data.clone(),
+            port,
+            pg_log(&state),
+        )
+        .hint(state.home.join("logs").join("postgresql.log"));
+        let _ = pg.stop();
+    }
+}
+
+fn arg_value(name: &str) -> Option<String> {
+    let mut args = env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if let Some(value) = arg.strip_prefix(&format!("{name}=")) {
+            return Some(value.to_string());
+        }
+        if arg == name {
+            return args.next();
+        }
+    }
+    None
 }
 
 fn toggle_window(app: &AppHandle) {
@@ -275,25 +343,7 @@ fn stop_runtime(app: &AppHandle) {
         return;
     }
     boot_note(&state.home, "开始退出：停止本地服务");
-    stop_child(&state);
-    boot_note(&state.home, "本地服务已停止：请求停止 PostgreSQL");
-    config::clear_state(&state.home);
-
-    let port = state
-        .config
-        .lock()
-        .map(|config| config.pg_port)
-        .unwrap_or(0);
-    if port > 0 {
-        let pg = Postgres::new(
-            state.pg_bin.clone(),
-            state.pg_data.clone(),
-            port,
-            pg_log(&state),
-        )
-        .hint(state.home.join("logs").join("postgresql.log"));
-        let _ = pg.stop();
-    }
+    stop_local_services(app);
     boot_note(&state.home, "退出清理完成");
 }
 
@@ -301,6 +351,10 @@ fn boot(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<DesktopState>();
     if let Some(message) = &state.init_error {
         return Err(message.clone());
+    }
+    if current_config(app).space == Some(Space::Server) {
+        boot_note(&state.home, "当前是服务器空间，跳过本地服务启动");
+        return Ok(());
     }
 
     let home = state.home.clone();
@@ -343,6 +397,10 @@ fn boot(app: &AppHandle) -> Result<(), String> {
         pg_log(&state),
     )
     .hint(home.join("logs").join("postgresql.log"));
+    if current_config(app).space == Some(Space::Server) {
+        boot_note(&home, "启动过程中切换到服务器空间，取消本地启动");
+        return Ok(());
+    }
     pg.init(&password)?;
     boot_note(&home, "initdb 完成");
     pg.start()?;
@@ -422,19 +480,47 @@ fn ensure_and_open(app: AppHandle) {
     });
 }
 
+fn open_current_space(app: &AppHandle) {
+    let cfg = current_config(app);
+    match cfg.space {
+        Some(Space::Server) => match cfg.server_url.as_deref() {
+            Some(url) => {
+                if let Some(window) = app.get_webview_window("main") {
+                    if let Ok(parsed) = tauri::Url::parse(url) {
+                        let _ = window.navigate(parsed);
+                    }
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+            None => show_space_window(app),
+        },
+        _ => ensure_and_open(app.clone()),
+    }
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let config = current_config(app);
+    let is_local = config.space != Some(Space::Server);
+    let space_label = match config.space {
+        Some(Space::Server) => "服务器空间",
+        _ => "本地空间",
+    };
+
     let open = MenuItem::with_id(app, "open", "打开学习空间", true, None::<&str>)?;
-    let share = MenuItem::with_id(app, "share", "手机访问…", true, None::<&str>)?;
-    let paste = MenuItem::with_id(app, "paste", "打开粘贴导入", true, None::<&str>)?;
-    let retry = MenuItem::with_id(app, "retry", "重新启动本地服务", true, None::<&str>)?;
+    let spaces = MenuItem::with_id(app, "space", "切换空间…", true, None::<&str>)?;
+    let share = MenuItem::with_id(app, "share", "手机访问…", is_local, None::<&str>)?;
+    let paste = MenuItem::with_id(app, "paste", "打开粘贴导入", is_local, None::<&str>)?;
+    let retry = MenuItem::with_id(app, "retry", "重新启动本地服务", is_local, None::<&str>)?;
     let logs = MenuItem::with_id(app, "logs", "打开日志目录", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &share, &paste, &retry, &logs, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &spaces, &share, &paste, &retry, &logs, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("main")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => navigate(app, "/"),
+            "open" => open_current_space(app),
+            "space" => show_space_window(app),
             "share" => show_share_window(app),
             "paste" => navigate(app, "/imports?mode=paste"),
             "retry" => ensure_and_open(app.clone()),
@@ -449,7 +535,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }
-    builder.build(app)?;
+    builder
+        .tooltip(format!("学习空间 · {space_label}"))
+        .build(app)?;
     Ok(())
 }
 
@@ -670,6 +758,87 @@ fn desktop_status(state: tauri::State<DesktopState>) -> String {
         .unwrap_or_default()
 }
 
+#[derive(serde::Serialize)]
+struct SpaceInfo {
+    space: Option<String>,
+    server_url: Option<String>,
+    local_url: String,
+    version: String,
+}
+
+#[tauri::command]
+fn desktop_space(app: AppHandle) -> SpaceInfo {
+    let config = current_config(&app);
+    SpaceInfo {
+        space: config.space.map(|space| space.as_str().to_string()),
+        server_url: config.server_url.clone(),
+        local_url: local_base_url(&config),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+    }
+}
+
+#[tauri::command]
+fn set_space(app: AppHandle, space: String, server_url: Option<String>) -> Result<(), String> {
+    let state = app.state::<DesktopState>();
+    let (target, url) = match space.trim().to_lowercase().as_str() {
+        "local" => (Space::Local, None),
+        "server" => (
+            Space::Server,
+            Some(normalize_server_url(server_url.as_deref().unwrap_or(""))?),
+        ),
+        _ => return Err("未知的空间类型".to_string()),
+    };
+
+    {
+        let mut slot = state
+            .config
+            .lock()
+            .map_err(|_| "配置被占用，请稍后重试".to_string())?;
+        slot.space = Some(target);
+        slot.server_url = url.clone();
+        config::save(&state.home, &slot)?;
+    }
+    boot_note(
+        &state.home,
+        &format!(
+            "切换空间：{} {}",
+            target.as_str(),
+            url.as_deref().unwrap_or("")
+        ),
+    );
+
+    if let Some(window) = app.get_webview_window("space") {
+        let _ = window.close();
+    }
+    let _ = app.remove_tray_by_id("main");
+    let _ = build_tray(&app);
+
+    match target {
+        Space::Local => ensure_and_open(app.clone()),
+        Space::Server => {
+            stop_local_services(&app);
+            if let Some(url) = url {
+                navigate(&app, &url);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn local_ready(app: AppHandle) -> bool {
+    let state = app.state::<DesktopState>();
+    let config = current_config(&app);
+    make_server(&state, &config).health().is_some()
+}
+
+#[tauri::command]
+fn close_space_window(app: AppHandle) {
+    if let Some(window) = app.get_webview_window("space") {
+        let _ = window.close();
+    }
+}
+
 pub fn run() {
     if env::args().any(|arg| arg == "--smoke") {
         std::process::exit(smoke::run());
@@ -710,6 +879,10 @@ pub fn run() {
             retry_start,
             quit_app,
             desktop_status,
+            desktop_space,
+            set_space,
+            local_ready,
+            close_space_window,
             share_info,
             set_lan_share,
             select_lan_ip,
@@ -749,7 +922,29 @@ pub fn run() {
                     }
                 };
 
-            let config = config::load_or_create(&home).unwrap_or_default();
+            let mut config = config::load_or_create(&home).unwrap_or_default();
+            if let Some(raw) = arg_value("--server") {
+                match normalize_server_url(&raw) {
+                    Ok(url) => {
+                        config.space = Some(Space::Server);
+                        config.server_url = Some(url);
+                        if let Err(err) = config::save(&home, &config) {
+                            boot_note(&home, &format!("保存 --server 配置失败：{err}"));
+                        }
+                    }
+                    Err(err) => boot_note(&home, &format!("--server 参数无效：{err}")),
+                }
+            }
+            if env::args().any(|arg| arg == "--local") {
+                config.space = Some(Space::Local);
+                config.server_url = None;
+                if let Err(err) = config::save(&home, &config) {
+                    boot_note(&home, &format!("保存 --local 配置失败：{err}"));
+                }
+            }
+            let startup_space = config.space;
+            let startup_server_url = config.server_url.clone();
+
             app.manage(DesktopState {
                 home,
                 home_pg,
@@ -768,9 +963,34 @@ pub fn run() {
             build_tray(app.handle())?;
             register_shortcuts(app.handle());
             start_clipboard_monitor(app.handle().clone());
-            ensure_and_open(app.handle().clone());
-            if open_share {
-                show_share_window(app.handle());
+
+            match (startup_space, startup_server_url) {
+                (Some(Space::Server), Some(url)) => {
+                    if let Some(window) = app.get_webview_window("main") {
+                        if let Ok(parsed) = tauri::Url::parse(&url) {
+                            let _ = window.navigate(parsed);
+                        }
+                    }
+                }
+                (Some(Space::Server), None) => {
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.hide();
+                    }
+                    show_space_window(app.handle());
+                }
+                (Some(Space::Local), _) => {
+                    ensure_and_open(app.handle().clone());
+                    if open_share {
+                        show_share_window(app.handle());
+                    }
+                }
+                (None, _) => {
+                    // 首次启动：先让用户选空间，选完再启动本地库或打开服务器。
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.hide();
+                    }
+                    show_space_window(app.handle());
+                }
             }
             Ok(())
         })

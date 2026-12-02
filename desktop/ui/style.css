@@ -476,3 +476,233 @@ select:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- space chooser ---------- */
+body.space-page {
+  display: block;
+  padding: 28px 20px 24px;
+  background:
+    radial-gradient(900px 420px at 12% -10%, rgba(168, 67, 44, 0.07), transparent 60%),
+    radial-gradient(720px 380px at 96% 0%, rgba(47, 93, 78, 0.08), transparent 62%),
+    var(--bg);
+}
+
+.space-shell {
+  width: min(680px, 100%);
+  margin: 0 auto;
+}
+
+.space-head {
+  margin-bottom: 16px;
+}
+
+.space-head h1 {
+  margin: 12px 0 4px;
+  font-size: 24px;
+}
+
+.space-sub {
+  margin: 0;
+  color: var(--muted);
+}
+
+.space-current[hidden],
+.space-busy[hidden],
+.space-error[hidden] {
+  display: none !important;
+}
+
+.space-current {
+  display: inline-block;
+  margin: 10px 0 0;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.space-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(35, 40, 35, 0.05), 0 8px 22px rgba(35, 40, 35, 0.04);
+}
+
+.space-card.local {
+  border-color: #e3caa9;
+  background: linear-gradient(180deg, #fffaf1 0%, #fdf3e3 100%);
+}
+
+.space-card.server {
+  border-color: #cfd9d2;
+  background: linear-gradient(180deg, #fbfdfb 0%, #f1f6f2 100%);
+}
+
+.space-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--paper-2);
+  color: var(--seal);
+}
+
+.space-card.server .space-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.space-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.space-body {
+  min-width: 0;
+}
+
+.space-body p {
+  overflow-wrap: anywhere;
+}
+
+.space-body h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.space-body p {
+  margin: 0 0 6px;
+  color: #5d5a52;
+  font-size: 13px;
+}
+
+.space-body strong {
+  color: var(--seal);
+}
+
+.space-card.server .space-body strong {
+  color: var(--accent);
+}
+
+.space-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.space-field {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.space-field input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  user-select: text;
+}
+
+.space-field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.space-action {
+  grid-column: 2;
+  justify-self: start;
+  white-space: nowrap;
+  padding: 9px 16px;
+  border-radius: 9px;
+  background: var(--accent);
+}
+
+.space-card.local .space-action {
+  background: var(--seal);
+}
+
+.space-action:hover {
+  filter: brightness(1.06);
+}
+
+.space-error {
+  margin: 8px 0 0 !important;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: rgba(168, 67, 44, 0.09);
+  color: var(--seal) !important;
+  font-size: 12.5px !important;
+}
+
+.space-note {
+  margin: 14px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.space-note code {
+  user-select: text;
+}
+
+.space-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.space-version {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.space-busy {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.space-busy .progress {
+  margin-bottom: 10px;
+}
+
+.space-busy p {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+@media (max-width: 620px) {
+  .space-card {
+    grid-template-columns: 36px minmax(0, 1fr);
+    padding: 15px 16px;
+  }
+
+  .space-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .space-action {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+}
