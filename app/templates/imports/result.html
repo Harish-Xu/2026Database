@@ -28,7 +28,9 @@
           内容已写入学习空间。
         {% endif %}
       </p>
-      {% if summary.conflicts %}
+      {% if summary.messages_updated is defined and summary.messages_updated %}
+        <p>已用新导入内容覆盖更新 {{ summary.messages_updated }} 条消息。</p>
+      {% elif summary.messages_updated is not defined and summary.conflicts %}
         <p class="conflict-text">有 {{ summary.conflicts }} 条消息因内容不同未覆盖，可在会话中核对。</p>
       {% endif %}
     </div>

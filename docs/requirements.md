@@ -39,7 +39,7 @@
 | R01-F02 | 字段校验与清洗 | 解析后的 JSON / Markdown 字段 | 合法记录；错误/警告列表 | 缺标题、缺消息、角色非法、时间格式错误、序号重复 | `json_importer.py`、`markdown_importer.py` | `tests/unit/test_importers.py` |
 | R01-F03 | 预览、查重与课程映射 | 合法文件、用户勾选、课程映射 | `import_batches` 预览行 + `preview_token`；新增/可更新/完全重复分类 | token 过期（30 分钟）、token 不属于当前用户、课程无编辑权 | `save_preview`、`preview_context`、`/imports/preview/{token}` | `tests/integration/test_import.py` |
 | R01-F04 | 事务确认入库 | token、勾选的会话索引、课程映射 | 新增/更新会话、新增/跳过消息、标签关联计数 | 状态非 preview、已过期、并发确认、来源冲突 | `confirm_import`、`routers/imports.py` | `test_import.py`、`verify.import.confirm` |
-| R01-F05 | 重复与损坏导入 | 同一文件 / 缺字段文件 | 重复文件返回 0 新增、全部跳过；损坏文件被拒绝 | 内容冲突计入 `conflicts`；失败批次标记 failed | `confirm_import`、`parse_upload` | `verify.import.duplicate`、`verify.import.broken` |
+| R01-F05 | 重复与损坏导入 | 同一文件 / 缺字段文件 | 重复文件返回 0 新增、全部跳过；同序号内容冲突以新导入为准；损坏文件被拒绝 | 冲突原位更新并计入 `messages_updated` / `conflicts`，保留批注并清除旧向量；失败批次标记 failed | `confirm_import`、`parse_upload` | `verify.import.duplicate`、`verify.import.broken` |
 
 **设计要点**
 

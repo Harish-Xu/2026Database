@@ -459,6 +459,17 @@ input:focus, select:focus, textarea:focus {
 .db-links span { color: #2c2a24; font-size: 12.5px; }
 
 /* ---------- knowledge points ---------- */
+.conversation-content { display: grid; gap: 18px; }
+.conversation-content > .sender-tabs { margin-bottom: 0; }
+.conversation-knowledge { padding: 14px 16px; }
+.conversation-knowledge .panel-head { margin-bottom: 10px; padding-bottom: 8px; }
+.conversation-knowledge .empty { padding: 4px 0; margin-bottom: 10px; text-align: left; }
+.conversation-knowledge .kp-chips { margin-bottom: 10px; }
+.conversation-knowledge .kp-actions { align-items: center; }
+.conversation-knowledge .kp-form { flex: 0 1 360px; min-width: 0; }
+.conversation-knowledge .kp-form input:not([type="hidden"]),
+.conversation-knowledge .kp-form select { flex: 1 1 140px; width: auto; min-width: 0; }
+.conversation-knowledge .kp-form .btn { flex-shrink: 0; }
 .kp-chips {
   display: flex;
   flex-wrap: wrap;

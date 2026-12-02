@@ -109,7 +109,7 @@
   -d @conversations.json</pre>
   <p class="muted token-hint">
     请求体是导入页使用同一份统一 JSON，包含 <code>platform</code>、<code>account_label</code> 与 <code>conversations</code>；
-    每个会话可用 <code>course_code</code> 自动归入自己的课程。重复提交同一会话只补充新消息，不会产生重复记录。
+    每个会话可用 <code>course_code</code> 自动归入自己的课程。重复提交会补充新消息，同序号内容冲突以新导入为准，相同内容跳过。
   </p>
 </section>
 

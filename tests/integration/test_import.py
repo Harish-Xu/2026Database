@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 
 import pytest
 
@@ -131,11 +132,37 @@ def test_confirm_import_counts_and_reimport_is_idempotent(conn, base):
     assert again["conflicts"] == 0
 
 
-def test_content_conflict_is_detected_not_overwritten(conn, base):
+@pytest.mark.parametrize("created_at", ["2026-03-03T09:00:00+08:00", None])
+def test_content_conflict_uses_new_import_and_preserves_links(conn, base, created_at):
     _, batch = _prepare(conn, base, _raw())
     _confirm(conn, base, batch, course_map={0: base["courses"]["DB"]})
 
-    _, second = _prepare(conn, base, _raw(first="MVCC 的实现细节是什么？"))
+    messages = conn.execute(
+        "SELECT * FROM app.messages WHERE conversation_id = "
+        "(SELECT id FROM app.conversations WHERE external_id = 'imp-1') ORDER BY seq_no"
+    ).fetchall()
+    for message in messages:
+        conn.execute(
+            "UPDATE app.messages SET embedding = %s::vector, "
+            "embedding_model = 'test-model', embedded_at = now() WHERE id = %s",
+            ("[" + ",".join(["1"] * 1536) + "]", message["id"]),
+        )
+    annotation = conn.execute(
+        "INSERT INTO app.annotations (message_id, user_id, kind, content) "
+        "VALUES (%s, %s, 'note', '模拟笔记') RETURNING id",
+        (messages[0]["id"], base["users"]["alice"]),
+    ).fetchone()
+    review = conn.execute(
+        "INSERT INTO app.review_items (user_id, annotation_id) VALUES (%s, %s) RETURNING id",
+        (base["users"]["alice"], annotation["id"]),
+    ).fetchone()
+
+    document = json.loads(_raw(first="MVCC 的实现细节是什么？"))
+    document["conversations"][0]["messages"][0].update(
+        role="assistant", created_at=created_at,
+    )
+    raw = json.dumps(document, ensure_ascii=False).encode("utf-8")
+    _, second = _prepare(conn, base, raw)
     context = import_service.preview_context(conn, second, base["users"]["alice"])
     assert context["rows"][0]["status"] == "update"
     assert context["rows"][0]["conflict_messages"] == 1
@@ -145,12 +172,81 @@ def test_content_conflict_is_detected_not_overwritten(conn, base):
     assert result["messages_new"] == 0
     assert result["messages_skipped"] == 1
     assert result["conflicts"] == 1
+    assert result["messages_updated"] == 1
 
+    stored = conn.execute(
+        "SELECT * FROM app.messages WHERE seq_no = 1 AND conversation_id = "
+        "(SELECT id FROM app.conversations WHERE external_id = 'imp-1')"
+    ).fetchone()
+    assert stored["id"] == messages[0]["id"]
+    assert stored["content"] == "MVCC 的实现细节是什么？"
+    assert stored["sender"] == "assistant"
+    expected_time = datetime.fromisoformat(created_at) if created_at else messages[0]["created_at"]
+    assert stored["created_at"] == expected_time
+    assert stored["embedding"] is None
+    assert stored["embedding_model"] is None
+    assert stored["embedded_at"] is None
+    assert conn.execute(
+        "SELECT m.embedding_model, m.embedded_at FROM app.messages m WHERE id = %s",
+        (messages[1]["id"],),
+    ).fetchone()["embedding_model"] == "test-model"
+    assert conn.execute(
+        "SELECT r.id FROM app.review_items r JOIN app.annotations a ON a.id = r.annotation_id "
+        "WHERE a.message_id = %s AND a.id = %s",
+        (stored["id"], annotation["id"]),
+    ).fetchone()["id"] == review["id"]
+    saved = import_service.get_batch(conn, second["id"], base["users"]["alice"])
+    assert saved["summary"]["messages_updated"] == 1
+
+    _, third = _prepare(conn, base, raw)
+    assert import_service.preview_context(conn, third, base["users"]["alice"])["counts"] == {
+        "new": 0, "update": 0, "duplicate": 1,
+    }
+    again = _confirm(conn, base, third)
+    assert again["messages_updated"] == 0
+    assert again["messages_skipped"] == 2
+
+
+def test_conflict_update_can_append_and_preserve_absent_messages(conn, base):
+    _, batch = _prepare(conn, base, _raw())
+    _confirm(conn, base, batch)
+    document = json.loads(_raw(first="修订后的模拟问题"))
+    document["conversations"][0]["messages"].append({"role": "user", "content": "追加问题"})
+    _, second = _prepare(conn, base, json.dumps(document).encode())
+    result = _confirm(conn, base, second)
+    assert result["messages_updated"] == 1
+    assert result["messages_new"] == 1
+    assert result["messages_skipped"] == 1
+
+    document["conversations"][0]["messages"] = [{"role": "user", "content": "再次修订"}]
+    _, third = _prepare(conn, base, json.dumps(document).encode())
+    _confirm(conn, base, third)
+    stored = conn.execute(
+        "SELECT content FROM app.messages WHERE conversation_id = "
+        "(SELECT id FROM app.conversations WHERE external_id = 'imp-1') ORDER BY seq_no"
+    ).fetchall()
+    assert [row["content"] for row in stored] == [
+        "再次修订", "通过版本链和快照实现多版本并发控制。", "追加问题",
+    ]
+
+
+def test_conflict_update_rolls_back_on_import_failure(conn, base, monkeypatch):
+    _, batch = _prepare(conn, base, _raw())
+    _confirm(conn, base, batch)
+    _, second = _prepare(conn, base, _raw(first="这个修改应当回滚"))
+
+    def fail(*args):
+        raise RuntimeError("模拟标签写入失败")
+
+    monkeypatch.setattr(import_service.tag_service, "get_or_create_tag", fail)
+    with pytest.raises(RuntimeError, match="模拟标签写入失败"):
+        _confirm(conn, base, second)
     stored = conn.execute(
         "SELECT content FROM app.messages WHERE seq_no = 1 AND conversation_id = "
         "(SELECT id FROM app.conversations WHERE external_id = 'imp-1')"
     ).fetchone()
     assert stored["content"] == "MVCC 是怎么实现的？"
+    assert import_service.get_batch(conn, second["id"], base["users"]["alice"])["status"] == "failed"
 
 
 def test_confirm_rejects_course_without_edit_permission(conn, base):
