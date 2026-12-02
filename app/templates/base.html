@@ -19,8 +19,7 @@
   <link rel="stylesheet" href="/static/neo.css?v={{ asset_version }}">
   {% endif %}
 </head>
-<body{% if desktop_mode %} class="space-local"{% endif %}>
-{% if desktop_mode %}{% include "partials/local_aurora.html" %}{% endif %}
+<body class="{% block body_class %}{% endblock %}{% if desktop_mode %} space-local{% endif %}">
 {% include "partials/desktop_frame.html" %}
 <a class="skip-link" href="#content">跳到主要内容</a>
 <div class="offline-banner" data-offline-banner role="status" aria-live="polite" hidden>
@@ -52,7 +51,7 @@
       <span class="brand-mark">学</span>
       <span class="brand-text">
         <strong>{{ app_name }}</strong>
-        <small>{{ app_tagline }}</small>
+        <small>{% if desktop_mode %}本地书房 · 只属于你{% else %}{{ app_tagline }}{% endif %}</small>
       </span>
     </a>
 

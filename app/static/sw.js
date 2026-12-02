@@ -1,4 +1,4 @@
-const CACHE_NAME = "ls-shell-v6";
+const CACHE_NAME = "ls-shell-v7";
 const SHELL = [
   "/static/app.css",
   "/static/app.js",
@@ -42,20 +42,17 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.pathname.startsWith("/static/")) {
+    // 网络优先：升级后立即拿到新 CSS/JS；断网时回退缓存。
     event.respondWith(
-      // 版本化 URL（?v=）与预缓存的无参数 URL 视为同一份静态资源。
-      caches.match(request, { ignoreSearch: true }).then((hit) => {
-        const network = fetch(request)
-          .then((response) => {
-            if (response.ok) {
-              const copy = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => hit);
-        return hit || network;
-      })
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request, { ignoreSearch: true }))
     );
   }
 });

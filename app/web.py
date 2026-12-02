@@ -204,6 +204,16 @@ def render(
     context.setdefault("flashes", pop_flashes(request))
     context.setdefault("active_path", request.url.path)
     context.setdefault("today", date.today())
+    hour = datetime.now().hour
+    if 5 <= hour < 11:
+        greeting = "早上好"
+    elif 11 <= hour < 14:
+        greeting = "中午好"
+    elif 14 <= hour < 18:
+        greeting = "下午好"
+    else:
+        greeting = "晚上好"
+    context.setdefault("greeting", greeting)
     context.setdefault("demo_mode", settings.is_dev)
     context.setdefault("desktop_mode", settings.desktop_mode)
     return templates.TemplateResponse(

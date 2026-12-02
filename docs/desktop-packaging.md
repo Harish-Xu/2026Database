@@ -294,7 +294,7 @@ CI（`.github/workflows/desktop.yml`，仅 `workflow_dispatch` 与 `v*` 触发�
 
 实现入口：`desktop/src-tauri/src/lib.rs` 的 `set_space` / `show_space_window` / `stop_local_services`，选择页是 `desktop/ui/space.html`；本地皮肤是 `app/static/local-space.css`，仅在 `LS_DESKTOP_MODE=1` 时加载（服务器空间仍用 `neo.css`）。
 
-本地空间的背景是太阳朋克风格：固定的暖色天空、会缓慢呼吸的太阳与旋转光束（40 s 一圈）、上下浮动的花粉、微微摇摆的蕨叶剪影和远山，再加一层柔光扫过与纸面颗粒；面板是半透明玻璃（`backdrop-filter`），能透出背后的阳光。`prefers-reduced-motion: reduce` 时全部停用，窄屏会隐藏蕨叶、减少花粉并降低模糊。
+本地空间的界面是「本地书房」：一张摊在书桌上的纸，宋体大标题、细线分区、手写便签与朱印；左上角有一团很慢的暖光（46 秒一次）在纸面上移动，另有一层极淡的纸纤维纹理。`prefers-reduced-motion: reduce` 时暖光停用；窄屏隐藏便签、保留纸面与标题。
 
 ---
 
@@ -324,7 +324,7 @@ CI（`.github/workflows/desktop.yml`，仅 `workflow_dispatch` 与 `v*` 触发�
   手机真机（扫描二维码、导入、复习）仍需在同一 Wi-Fi 下人工验收；访客网络/AP 隔离无法访问。
 - **体积报告**：`packaging/build.py` 与 desktop workflow 已输出资源与安装包体积；后续接入发布门槛。
 
-## 11. 发布步骤（0.10.2）
+## 11. 发布步骤（0.11.0）
 
 MVP 不接入自动更新，按以下顺序手动发版：
 
