@@ -96,7 +96,7 @@
                   <span class="badge">重复</span>
                 {% endif %}
                 {% if row.conflict_messages %}
-                  <div><small class="conflict-text">内容冲突 {{ row.conflict_messages }} 条</small></div>
+                  <div><small class="conflict-text">将覆盖 {{ row.conflict_messages }} 条冲突消息</small></div>
                 {% endif %}
               </td>
               <td>
@@ -117,7 +117,7 @@
 
     <div class="form-actions">
       <button class="btn btn-primary" type="submit">确认导入所选会话</button>
-      <span class="muted">只补充缺失消息；相同消息按会话 + 序号去重</span>
+      <span class="muted">补充缺失消息；同一会话、同一序号的内容冲突以新导入为准，相同内容跳过</span>
     </div>
   </section>
 </form>

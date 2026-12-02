@@ -143,13 +143,13 @@ def format_import(result: dict) -> str:
     lines = [
         f"导入完成：批次 #{result.get('batch_id')}",
         "新增会话 {conversations_new}，更新 {conversations_updated}；"
-        "新增消息 {messages_new}，跳过 {messages_skipped}，冲突 {conflicts}；"
+        "新增消息 {messages_new}，覆盖更新 {messages_updated}，跳过 {messages_skipped}；"
         "新标签 {tags_new}".format(
             conversations_new=result.get("conversations_new", 0),
             conversations_updated=result.get("conversations_updated", 0),
             messages_new=result.get("messages_new", 0),
             messages_skipped=result.get("messages_skipped", 0),
-            conflicts=result.get("conflicts", 0),
+            messages_updated=result.get("messages_updated", 0),
             tags_new=result.get("tags_new", 0),
         ),
     ]

@@ -232,7 +232,7 @@ async def import_confirm(
     message = (
         f"导入完成：新增会话 {result['conversations_new']} 个、"
         f"更新 {result['conversations_updated']} 个，新增消息 {result['messages_new']} 条，"
-        f"跳过重复 {result['messages_skipped']} 条，内容冲突 {result['conflicts']} 条。"
+        f"覆盖更新 {result['messages_updated']} 条，跳过重复 {result['messages_skipped']} 条。"
     )
     add_flash(request, message, "success")
     return RedirectResponse(

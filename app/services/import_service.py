@@ -466,6 +466,7 @@ def confirm_import(
         "conversations_new": 0,
         "conversations_updated": 0,
         "messages_new": 0,
+        "messages_updated": 0,
         "messages_skipped": 0,
         "conflicts": 0,
         "tags_new": 0,
@@ -549,7 +550,23 @@ def confirm_import(
                         if existing_messages[seq] == digest:
                             counts["messages_skipped"] += 1
                         else:
+                            # 原位更新，保留消息 ID 及其批注、复习关联。
+                            conn.execute(
+                                """
+                                UPDATE app.messages
+                                   SET sender = %s, content = %s,
+                                       created_at = COALESCE(%s::timestamptz, created_at),
+                                       embedding = NULL, embedding_model = NULL,
+                                       embedded_at = NULL
+                                 WHERE conversation_id = %s AND seq_no = %s
+                                """,
+                                (
+                                    msg["sender"], msg["content"], msg.get("created_at"),
+                                    conversation_id, seq,
+                                ),
+                            )
                             counts["conflicts"] += 1
+                            counts["messages_updated"] += 1
                         continue
                     inserted = conn.execute(
                         """

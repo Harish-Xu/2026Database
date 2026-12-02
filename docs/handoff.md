@@ -99,7 +99,7 @@ tests/unit|integration|e2e/
 - JSON / Markdown / 裸文本导入，三步向导、持久化预览、查重、单事务入库、失败回滚。
 - ChatGPT / Qoder / DeepSeek 原生导出适配；Codex CLI / opencode / Qoder CLI 本地会话直读。
 - PWA Share Target、采集令牌 + Bearer `/api/ingest`、MV3 浏览器扩展。
-- 重复导入按唯一键与内容指纹跳过，不重复写正文。
+- 重复导入按会话与消息序号去重：相同正文跳过，冲突以新导入为准，原位更新并保留批注 / 复习关联；清除旧向量以便重新回填。`messages_updated` 记录覆盖条数，旧批次仍保留原来的冲突提示。
 
 ### 4.2 学习闭环
 

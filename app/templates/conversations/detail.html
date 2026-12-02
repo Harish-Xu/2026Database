@@ -113,7 +113,7 @@
 </section>
 {% endif %}
 
-<section class="panel">
+<section class="panel conversation-content">
   {% set base = '/conversations/' ~ conversation.id %}
   {% set q_part = ('q=' ~ (q | urlencode)) if q else '' %}
   <div class="sender-tabs">
@@ -124,7 +124,7 @@
     {% if q %}<span class="chip chip-seal">高亮：{{ q }}</span>{% endif %}
   </div>
 
-  <section class="panel" id="knowledge-points">
+  <section class="panel conversation-knowledge" id="knowledge-points">
     <div class="panel-head">
       <h2>本会话知识点</h2>
       <span class="muted">掌握度按知识点统计，只有出题练习会改变分数</span>
