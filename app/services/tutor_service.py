@@ -929,6 +929,9 @@ def session_detail(conn, user: dict, conversation_id: int) -> dict:
         """,
         (conversation_id,),
     ).fetchall()
+    for message in messages:
+        message["can_save_as_reference"] = material_service.is_reference_answer(message["content"])
+
     pending = conn.execute(
         """
         SELECT qa.id, qa.knowledge_point_id, kp.name AS knowledge_point, m.content AS question

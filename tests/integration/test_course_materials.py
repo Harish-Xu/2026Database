@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from app.errors import PermissionDenied
+from app.errors import PermissionDenied, ValidationError
 from app.services import material_service, tutor_service
 
 
@@ -73,3 +73,16 @@ def test_web_opt_in_and_failure(conn, base, monkeypatch):
 
     assert "https://doi.org/10.0000/example" in ask()
     assert "联网检索暂时不可用" in ask()
+
+
+def test_empty_course_notice_cannot_be_saved_as_evidence(conn, base):
+    user = {"id": base["users"]["alice"], "system_role": "student"}
+    course = base["courses"]["OS"]
+    conn.execute("UPDATE app.conversations SET course_id=NULL WHERE course_id=%s", (course,))
+    cid = asyncio.run(
+        tutor_service.create_session(conn, user, course_id=course, session_mode="theory")
+    )
+    msg = asyncio.run(tutor_service.send_theory_message(conn, user, cid, "如何调度？"))["message"]
+    with pytest.raises(ValidationError, match="系统状态提示"):
+        tutor_service.save_material(conn, user, cid, msg["id"], None)
+    assert not material_service.list_materials(conn, course)

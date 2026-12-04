@@ -21,7 +21,13 @@ def list_materials(conn, course_id: int) -> list[dict]:
 
 def add_book(conn, course_id: int, user: dict, title: str, citation: str, excerpt: str):
     require_course_role(conn, course_id, user, "editor")
-    if not citation.strip() or not title.strip() or len(title) > 200 or len(citation) > 800 or len(excerpt) > 8000:
+    if (
+        not citation.strip()
+        or not title.strip()
+        or len(title) > 200
+        or len(citation) > 800
+        or len(excerpt) > 8000
+    ):
         raise ValidationError("请填写书名，并核对书目和正文长度")
     conn.execute(
         """INSERT INTO app.course_materials(course_id,kind,title,citation,excerpt,created_by)
@@ -30,9 +36,24 @@ def add_book(conn, course_id: int, user: dict, title: str, citation: str, excerp
     )
 
 
+def is_reference_answer(content: str) -> bool:
+    return bool(content.strip()) and not content.startswith(
+        (
+            "模型暂时不可用，这次没有生成回答",
+            "当前为离线规则模式（未配置大模型）。这门课还没有可用",
+        )
+    )
+
+
 def save_answer(conn, session: dict, user: dict, message_id: int, point: int | None):
     course = session["course_id"]
     require_course_role(conn, course, user, "editor")
+    message = conn.execute(
+        "SELECT content FROM app.messages WHERE conversation_id=%s AND id=%s AND sender='assistant'",
+        (session["id"], message_id),
+    ).fetchone()
+    if not message or not is_reference_answer(message["content"]):
+        raise ValidationError("请选择有解答内容的消息；系统状态提示不能作为课程资料。")
     if (
         point
         and not conn.execute(

@@ -31,13 +31,13 @@
           {% if message.score is not none %} · 得分 {{ message.score }}/10{% endif %}
         </div>
         <div class="chat-body md">{{ message.content | md }}</div>
-        {% if can_save and session.mode == 'theory' and message.sender == 'assistant' and not loop.first %}
+        {% if can_save and session.mode == 'theory' and message.sender == 'assistant' and not loop.first and message.can_save_as_reference %}
         <form method="post" action="/tutor/{{ session.id }}/materials/{{ message.id }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label>关联知识点<select name="point"><option value="">通用资料</option>
             {% for point in knowledge_points %}<option value="{{ point.id }}">{{ point.name }}</option>{% endfor %}
           </select></label>
-          <button class="btn btn-sm" type="submit">存为课程资料</button>
+          <button class="btn btn-sm" type="submit">存为课程资料（课程内可见）</button>
         </form>
         {% endif %}
       </article>
