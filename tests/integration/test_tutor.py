@@ -217,12 +217,17 @@ def test_quiz_answer_updates_mastery_and_creates_next_question(conn, base, tutor
             )
         )
 
+    with pytest.raises(ValidationError, match="未更新掌握度"):
+        asyncio.run(tutor_service.answer_question(
+            conn, alice, detail["pending"]["id"], "这是一段无法用离线词组匹配可靠地确认是否答对的长回答。"
+        ))
+    assert tutor_service.course_mastery(conn, alice["id"], base["courses"]["DB"]) == []
     first = asyncio.run(
         tutor_service.answer_question(
             conn,
             alice,
             detail["pending"]["id"],
-            "事务具有原子性、一致性、隔离性和持久性。",
+            "SQL 标准定义了读未提交、读已提交、可重复读和串行化四种隔离级别。在 PostgreSQL 的可重复读下，幻读也不会出现。",
         )
     )
     assert 1 <= first["score"] <= 10
@@ -395,7 +400,7 @@ def test_t2s_views_are_scoped_by_user(conn, base, t2s_conn, tutor_off):
     pending = tutor_service.session_detail(conn, alice, conversation_id)["pending"]
     asyncio.run(
         tutor_service.answer_question(
-            conn, alice, pending["id"], "事务具有原子性、一致性、隔离性和持久性。"
+            conn, alice, pending["id"], "SQL 标准定义了读未提交、读已提交、可重复读和串行化四种隔离级别。在 PostgreSQL 的可重复读下，幻读也不会出现。"
         )
     )
 

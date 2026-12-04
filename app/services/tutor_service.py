@@ -504,6 +504,9 @@ def offline_score(answer: str, reference: str, key_points: list[str]) -> tuple[i
     point_ratio = matched_points / len(key_points) if key_points else 0.0
     blended = 0.6 * coverage + 0.4 * point_ratio
 
+    if len(answer_text) >= 20 and blended < 0.035:
+        raise ValidationError("离线规则无法可靠判断这段回答。请对照参考术语重新作答或启用模型评分；本次未更新掌握度。")
+
     raw = 1 + 9 * min(1.0, blended * 1.6)
     if len(answer_text) < 10:
         raw = min(raw, 3)
